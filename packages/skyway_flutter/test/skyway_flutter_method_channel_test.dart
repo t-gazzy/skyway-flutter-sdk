@@ -23,6 +23,12 @@ void main() {
                   (secretKey?.isNotEmpty ?? false);
             case 'isSetup':
               return true;
+            case 'findOrCreateRoom':
+              final args = methodCall.arguments as Map;
+              return <String, dynamic>{
+                'id': 'channel-room-id',
+                'name': args['name'] as String,
+              };
             default:
               return false;
           }
@@ -44,5 +50,11 @@ void main() {
 
   test('setupForDev', () async {
     expect(await platform.setupForDev(appId: 'app', secretKey: 'secret'), true);
+  });
+
+  test('findOrCreateRoom', () async {
+    final room = await platform.findOrCreateRoom(name: 'room-a');
+    expect(room['id'], 'channel-room-id');
+    expect(room['name'], 'room-a');
   });
 }

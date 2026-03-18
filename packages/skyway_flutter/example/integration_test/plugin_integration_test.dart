@@ -24,22 +24,30 @@ void main() {
   });
 
   testWidgets('setupForDev test', (WidgetTester tester) async {
-    expect(
-      _appId,
-      isNotEmpty,
-      reason: 'SKYWAY_APP_ID is required for setupForDev test',
-    );
-    expect(
-      _secretKey,
-      isNotEmpty,
-      reason: 'SKYWAY_SECRET_KEY is required for setupForDev test',
-    );
-
     final SkywayFlutter plugin = SkywayFlutter();
     final bool ok = await plugin.setupForDev(
       appId: _appId,
       secretKey: _secretKey,
     );
     expect(ok, isTrue);
+  });
+
+  testWidgets('findOrCreateRoom test', (WidgetTester tester) async {
+    final SkywayFlutter plugin = SkywayFlutter();
+
+    final bool setupOk = await plugin.setupForDev(
+      appId: _appId,
+      secretKey: _secretKey,
+    );
+    expect(setupOk, isTrue);
+
+    final room = await plugin.findOrCreateRoom(
+      name: 'integration-room-${DateTime.now().millisecondsSinceEpoch}',
+      roomType: 'p2p',
+    );
+
+    expect(room['id'], isNotNull);
+    expect((room['id'] as String).isNotEmpty, isTrue);
+    expect(room['name'], isNotNull);
   });
 }

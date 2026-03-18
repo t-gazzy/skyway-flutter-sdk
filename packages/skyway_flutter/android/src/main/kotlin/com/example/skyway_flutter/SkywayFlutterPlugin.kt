@@ -2,6 +2,8 @@ package com.example.skyway_flutter
 
 import android.content.Context
 import com.ntt.skyway.core.SkyWayContext
+import com.ntt.skyway.room.p2p.P2PRoom
+import com.ntt.skyway.room.sfu.SFURoom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,6 +28,20 @@ class SkywayFlutterPlugin :
         errorCode: String,
         result: Result,
         block: suspend () -> Boolean
+    ) {
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                result.success(block())
+            } catch (e: Exception) {
+                result.error(errorCode, e.message, null)
+            }
+        }
+    }
+
+    private fun runAsync(
+        errorCode: String,
+        result: Result,
+        block: suspend () -> Any?
     ) {
         CoroutineScope(Dispatchers.Main).launch {
             try {
@@ -76,6 +92,23 @@ class SkywayFlutterPlugin :
 
             "isSetup" -> {
                 result.success(SkyWayContext.isSetup)
+            }
+
+            "findOrCreateRoom" -> {
+                val name = call.argument<String>("name")
+                val type = call.argument<String>("type") ?: "p2p"
+                if (name.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "name is required", null)
+                    return
+                }
+
+                runAsync("FIND_OR_CREATE_ROOM_FAILED", result) {
+                    val room = when (type) {
+                        "sfu" -> SFURoom.findOrCreate(name = name)
+                        else -> P2PRoom.findOrCreate(name = name)
+                    } ?: throw Exception("Room is null")
+                    mapOf("id" to room.id, "name" to room.name)
+                }
             }
 
             else -> {

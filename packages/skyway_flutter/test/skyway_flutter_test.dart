@@ -18,6 +18,12 @@ class MockSkywayFlutterPlatform
 
   @override
   Future<bool> isSetup() => Future.value(true);
+
+  @override
+  Future<Map<String, dynamic>> findOrCreateRoom({
+    required String name,
+    String roomType = 'p2p',
+  }) => Future.value({'id': 'mock-room-id', 'name': name});
 }
 
 void main() {
@@ -52,5 +58,28 @@ void main() {
       await skywayFlutterPlugin.setupForDev(appId: 'app', secretKey: 'secret'),
       true,
     );
+  });
+
+  test('findOrCreateRoom', () async {
+    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final room = await skywayFlutterPlugin.findOrCreateRoom(name: 'test-room');
+    expect(room['id'], isNotEmpty);
+    expect(room['name'], 'test-room');
+  });
+
+  test('findOrCreateRoom sfu type', () async {
+    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final room = await skywayFlutterPlugin.findOrCreateRoom(
+      name: 'sfu-room',
+      roomType: 'sfu',
+    );
+    expect(room['id'], isNotEmpty);
+    expect(room['name'], 'sfu-room');
   });
 }

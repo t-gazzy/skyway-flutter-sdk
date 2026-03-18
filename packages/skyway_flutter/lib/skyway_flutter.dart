@@ -13,4 +13,12 @@ class SkywayFlutter {
   );
 
   Future<bool> isSetup() => SkywayFlutterPlatform.instance.isSetup();
+
+  Future<Map<String, dynamic>> findOrCreateRoom({
+    required String name,
+    String roomType = 'p2p',
+  }) => SkywayFlutterPlatform.instance.findOrCreateRoom(
+    name: name,
+    roomType: roomType,
+  );
 }

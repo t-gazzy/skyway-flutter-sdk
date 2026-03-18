@@ -32,4 +32,16 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
 
   @override
   Future<bool> isSetup() => _invokeBool('isSetup');
+
+  @override
+  Future<Map<String, dynamic>> findOrCreateRoom({
+    required String name,
+    String roomType = 'p2p',
+  }) async {
+    final result = await methodChannel.invokeMapMethod<String, dynamic>(
+      'findOrCreateRoom',
+      <String, dynamic>{'name': name, 'type': roomType},
+    );
+    return result ?? {};
+  }
 }

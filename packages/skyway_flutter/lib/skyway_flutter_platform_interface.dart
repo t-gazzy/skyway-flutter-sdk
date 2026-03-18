@@ -34,4 +34,11 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
   Future<bool> isSetup() {
     throw UnimplementedError('isSetup() has not been implemented.');
   }
+
+  Future<Map<String, dynamic>> findOrCreateRoom({
+    required String name,
+    String roomType = 'p2p',
+  }) {
+    throw UnimplementedError('findOrCreateRoom() has not been implemented.');
+  }
 }

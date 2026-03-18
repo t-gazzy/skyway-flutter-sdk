@@ -72,6 +72,36 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     case "isSetup":
       result(Context.isSetup)
 
+    case "findOrCreateRoom":
+      guard
+        let args = args(call),
+        let name = nonEmptyString(args, "name")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "name is required", details: nil))
+        return
+      }
+
+      let roomType = (args["type"] as? String) ?? "p2p"
+
+      Task {
+        do {
+          let options = Room.InitOptions()
+          options.name = name
+
+          let room: Room
+          switch roomType {
+          case "sfu":
+            room = try await SFURoom.findOrCreate(with: options)
+          default:
+            room = try await P2PRoom.findOrCreate(with: options)
+          }
+
+          result(["id": room.id, "name": room.name as Any])
+        } catch {
+          result(FlutterError(code: "FIND_OR_CREATE_ROOM_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
     default:
       result(FlutterMethodNotImplemented)
     }
