@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'dart:async';
 
 import 'skyway_flutter_platform_interface.dart';
 
@@ -8,6 +9,23 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   /// The method channel used to interact with the native platform.
   @visibleForTesting
   final methodChannel = const MethodChannel('skyway_flutter');
+  final StreamController<Map<String, dynamic>> _roomEventController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  MethodChannelSkywayFlutter() {
+    methodChannel.setMethodCallHandler(_handleNativeCallback);
+  }
+
+  Future<void> _handleNativeCallback(MethodCall call) async {
+    if (call.method != 'onRoomEvent') {
+      return;
+    }
+
+    final dynamic arguments = call.arguments;
+    if (arguments is Map) {
+      _roomEventController.add(Map<String, dynamic>.from(arguments));
+    }
+  }
 
   Future<bool> _invokeBool(
     String method, [
@@ -61,4 +79,7 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
         });
     return result ?? {};
   }
+
+  @override
+  Stream<Map<String, dynamic>> roomEvents() => _roomEventController.stream;
 }

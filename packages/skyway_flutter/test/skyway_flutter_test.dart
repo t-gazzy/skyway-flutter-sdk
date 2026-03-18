@@ -52,6 +52,10 @@ class MockSkywayFlutterPlatform
     'roomName': roomName,
     'roomType': roomType,
   });
+
+  @override
+  Stream<Map<String, dynamic>> roomEvents() =>
+      const Stream<Map<String, dynamic>>.empty();
 }
 
 void main() {
@@ -135,5 +139,14 @@ void main() {
     expect(member['state'], 'joined');
     expect(member['roomName'], 'join-room');
     expect(member['roomType'], 'p2p');
+  });
+
+  test('roomEvents', () async {
+    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final events = skywayFlutterPlugin.roomEvents();
+    expect(events, isA<Stream<Map<String, dynamic>>>());
   });
 }

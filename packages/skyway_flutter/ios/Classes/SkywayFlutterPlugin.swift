@@ -3,6 +3,77 @@ import SkyWayRoom
 import UIKit
 
 public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
+  private final class RoomEventDelegate: NSObject, RoomDelegate {
+    private let emit: (_ event: String, _ room: Room, _ data: [String: Any]) -> Void
+
+    init(emit: @escaping (_ event: String, _ room: Room, _ data: [String: Any]) -> Void) {
+      self.emit = emit
+    }
+
+    func roomDidClose(_ room: Room) {
+      emit("roomDidClose", room, [:])
+    }
+
+    func room(_ room: Room, didUpdateMetadata metadata: String) {
+      emit("roomDidUpdateMetadata", room, ["metadata": metadata])
+    }
+
+    func roomMemberListDidChange(_ room: Room) {
+      emit("roomMemberListDidChange", room, ["memberCount": room.members.count])
+    }
+
+    func room(_ room: Room, memberDidJoin member: RoomMember) {
+      emit("roomMemberDidJoin", room, [:])
+    }
+
+    func room(_ room: Room, memberDidLeave member: RoomMember) {
+      emit("roomMemberDidLeave", room, [:])
+    }
+
+    func room(_ room: Room, member: RoomMember, metadataDidUpdate metadata: String) {
+      emit("roomMemberMetadataDidUpdate", room, ["metadata": metadata])
+    }
+
+    func roomPublicationListDidChange(_ room: Room) {
+      emit("roomPublicationListDidChange", room, ["publicationCount": room.publications.count])
+    }
+
+    func room(_ room: Room, didPublishStreamOf publication: RoomPublication) {
+      emit("roomDidPublishStream", room, ["publicationId": publication.id])
+    }
+
+    func room(_ room: Room, didUnpublishStreamOf publication: RoomPublication) {
+      emit("roomDidUnpublishStream", room, ["publicationId": publication.id])
+    }
+
+    func room(_ room: Room, publicationDidChangeToEnabled publication: RoomPublication) {
+      emit("roomPublicationDidEnable", room, ["publicationId": publication.id])
+    }
+
+    func room(_ room: Room, publicationDidChangeToDisabled publication: RoomPublication) {
+      emit("roomPublicationDidDisable", room, ["publicationId": publication.id])
+    }
+
+    func room(_ room: Room, publication: RoomPublication, metadataDidUpdate metadata: String) {
+      emit("roomPublicationMetadataDidUpdate", room, ["publicationId": publication.id, "metadata": metadata])
+    }
+
+    func roomSubscriptionListDidChange(_ room: Room) {
+      emit("roomSubscriptionListDidChange", room, ["subscriptionCount": room.subscriptions.count])
+    }
+
+    func room(_ room: Room, didSubscribePublicationOf subscription: RoomSubscription) {
+      emit("roomDidSubscribePublication", room, ["subscriptionId": subscription.id])
+    }
+
+    func room(_ room: Room, didUnsubscribePublicationOf subscription: RoomSubscription) {
+      emit("roomDidUnsubscribePublication", room, ["subscriptionId": subscription.id])
+    }
+  }
+
+  private var methodChannel: FlutterMethodChannel?
+  private var roomDelegates: [String: RoomEventDelegate] = [:]
+
   private func args(_ call: FlutterMethodCall) -> [String: Any]? {
     call.arguments as? [String: Any]
   }
@@ -64,9 +135,30 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     ]
   }
 
+  private func emitRoomEvent(_ event: String, room: Room, data: [String: Any] = [:]) {
+    methodChannel?.invokeMethod("onRoomEvent", arguments: [
+      "event": event,
+      "room": roomSnapshot(room),
+      "data": data,
+    ])
+  }
+
+  private func observeRoom(_ room: Room) {
+    if roomDelegates[room.id] != nil {
+      return
+    }
+
+    let delegate = RoomEventDelegate { [weak self] event, eventRoom, data in
+      self?.emitRoomEvent(event, room: eventRoom, data: data)
+    }
+    roomDelegates[room.id] = delegate
+    room.delegate = delegate
+  }
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "skyway_flutter", binaryMessenger: registrar.messenger())
     let instance = SkywayFlutterPlugin()
+    instance.methodChannel = channel
     registrar.addMethodCallDelegate(instance, channel: channel)
   }
 
@@ -128,6 +220,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
             room = try await P2PRoom.findOrCreate(with: options)
           }
 
+          observeRoom(room)
+
           result(roomSnapshot(room))
         } catch {
           result(FlutterError(code: "FIND_OR_CREATE_ROOM_FAILED", message: error.localizedDescription, details: nil))
@@ -159,6 +253,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           default:
             room = try await P2PRoom.findOrCreate(with: roomOptions)
           }
+
+          observeRoom(room)
 
           let memberOptions = Room.MemberInitOptions()
           if let memberName, !memberName.isEmpty {

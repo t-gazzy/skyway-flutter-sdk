@@ -6,6 +6,8 @@
 // For more information about Flutter integration tests, please see
 // https://flutter.dev/to/integration-testing
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -102,5 +104,40 @@ void main() {
     expect(member['state'], isNotNull);
     expect(member['publicationCount'], isA<int>());
     expect(member['subscriptionCount'], isA<int>());
+  });
+
+  testWidgets('roomEvents test', (WidgetTester tester) async {
+    _expectCredentialsProvided();
+
+    final SkywayFlutter plugin = SkywayFlutter();
+    final eventCompleter = Completer<Map<String, dynamic>>();
+    final sub = plugin.roomEvents().listen((event) {
+      if (!eventCompleter.isCompleted) {
+        eventCompleter.complete(event);
+      }
+    });
+
+    try {
+      final bool setupOk = await plugin.setupForDev(
+        appId: _appId,
+        secretKey: _secretKey,
+      );
+      expect(setupOk, isTrue);
+
+      final roomName = 'event-room-${DateTime.now().millisecondsSinceEpoch}';
+      await plugin.joinRoom(
+        roomName: roomName,
+        roomType: 'p2p',
+        memberName: 'event-member',
+      );
+
+      final event = await eventCompleter.future.timeout(
+        const Duration(seconds: 15),
+      );
+      expect(event['event'], isNotNull);
+      expect(event['room'], isA<Map>());
+    } finally {
+      await sub.cancel();
+    }
   });
 }

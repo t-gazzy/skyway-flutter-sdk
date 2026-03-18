@@ -50,4 +50,8 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
   }) {
     throw UnimplementedError('joinRoom() has not been implemented.');
   }
+
+  Stream<Map<String, dynamic>> roomEvents() {
+    throw UnimplementedError('roomEvents() has not been implemented.');
+  }
 }

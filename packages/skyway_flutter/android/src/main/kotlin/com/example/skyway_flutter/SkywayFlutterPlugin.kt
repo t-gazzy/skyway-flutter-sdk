@@ -1,8 +1,12 @@
 package com.example.skyway_flutter
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.ntt.skyway.core.SkyWayContext
 import com.ntt.skyway.room.Room
+import com.ntt.skyway.room.RoomPublication
+import com.ntt.skyway.room.RoomSubscription
 import com.ntt.skyway.room.member.LocalRoomMember
 import com.ntt.skyway.room.member.RoomMember
 import com.ntt.skyway.room.p2p.P2PRoom
@@ -26,6 +30,8 @@ class SkywayFlutterPlugin :
     // when the Flutter Engine is detached from the Activity
     private lateinit var channel: MethodChannel
     private lateinit var applicationContext: Context
+    private var observedRoom: Room? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun runSetup(
         errorCode: String,
@@ -83,6 +89,118 @@ class SkywayFlutterPlugin :
         )
     }
 
+    private fun roomMemberSnapshot(member: RoomMember): Map<String, Any?> {
+        return mapOf(
+            "id" to member.id,
+            "name" to member.name,
+            "metadata" to member.metadata,
+            "side" to member.side.name.lowercase(),
+            "state" to member.state.name.lowercase(),
+        )
+    }
+
+    private fun publicationSnapshot(publication: RoomPublication): Map<String, Any?> {
+        return mapOf(
+            "id" to publication.id,
+            "metadata" to publication.metadata,
+            "state" to publication.state.name.lowercase(),
+            "type" to publication.type.name.lowercase(),
+            "publisherId" to publication.publisher?.id,
+        )
+    }
+
+    private fun subscriptionSnapshot(subscription: RoomSubscription): Map<String, Any?> {
+        return mapOf(
+            "id" to subscription.id,
+            "state" to subscription.state.name.lowercase(),
+            "publicationId" to subscription.publication.id,
+            "subscriberId" to subscription.subscriber?.id,
+        )
+    }
+
+    private fun emitRoomEvent(event: String, room: Room, data: Map<String, Any?> = emptyMap()) {
+        val payload = mapOf(
+            "event" to event,
+            "room" to roomSnapshot(room),
+            "data" to data,
+        )
+        mainHandler.post {
+            channel.invokeMethod("onRoomEvent", payload)
+        }
+    }
+
+    private fun observeRoom(room: Room) {
+        if (observedRoom?.id == room.id) {
+            return
+        }
+
+        observedRoom = room
+        room.onClosedHandler = {
+            emitRoomEvent("roomDidClose", room)
+        }
+        room.onMetadataUpdatedHandler = { metadata ->
+            emitRoomEvent("roomDidUpdateMetadata", room, mapOf("metadata" to metadata))
+        }
+        room.onMemberListChangedHandler = {
+            emitRoomEvent("roomMemberListDidChange", room, mapOf("memberCount" to room.members.size))
+        }
+        room.onMemberJoinedHandler = { member ->
+            emitRoomEvent("roomMemberDidJoin", room, roomMemberSnapshot(member))
+        }
+        room.onMemberLeftHandler = { member ->
+            emitRoomEvent("roomMemberDidLeave", room, roomMemberSnapshot(member))
+        }
+        room.onMemberMetadataUpdatedHandler = { member, metadata ->
+            emitRoomEvent(
+                "roomMemberMetadataDidUpdate",
+                room,
+                roomMemberSnapshot(member) + mapOf("metadata" to metadata),
+            )
+        }
+        room.onPublicationListChangedHandler = {
+            emitRoomEvent(
+                "roomPublicationListDidChange",
+                room,
+                mapOf("publicationCount" to room.publications.size),
+            )
+        }
+        room.onStreamPublishedHandler = { publication ->
+            emitRoomEvent("roomDidPublishStream", room, publicationSnapshot(publication))
+        }
+        room.onStreamUnpublishedHandler = { publication ->
+            emitRoomEvent("roomDidUnpublishStream", room, publicationSnapshot(publication))
+        }
+        room.onPublicationEnabledHandler = { publication ->
+            emitRoomEvent("roomPublicationDidEnable", room, publicationSnapshot(publication))
+        }
+        room.onPublicationDisabledHandler = { publication ->
+            emitRoomEvent("roomPublicationDidDisable", room, publicationSnapshot(publication))
+        }
+        room.onPublicationMetadataUpdatedHandler = { publication, metadata ->
+            emitRoomEvent(
+                "roomPublicationMetadataDidUpdate",
+                room,
+                publicationSnapshot(publication) + mapOf("metadata" to metadata),
+            )
+        }
+        room.onSubscriptionListChangedHandler = {
+            emitRoomEvent(
+                "roomSubscriptionListDidChange",
+                room,
+                mapOf("subscriptionCount" to room.subscriptions.size),
+            )
+        }
+        room.onPublicationSubscribedHandler = { subscription ->
+            emitRoomEvent("roomDidSubscribePublication", room, subscriptionSnapshot(subscription))
+        }
+        room.onPublicationUnsubscribedHandler = { subscription ->
+            emitRoomEvent("roomDidUnsubscribePublication", room, subscriptionSnapshot(subscription))
+        }
+        room.onErrorHandler = { error ->
+            emitRoomEvent("roomDidError", room, mapOf("message" to (error.message ?: "unknown error")))
+        }
+    }
+
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         applicationContext = flutterPluginBinding.applicationContext
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "skyway_flutter")
@@ -138,6 +256,7 @@ class SkywayFlutterPlugin :
                         "sfu" -> SFURoom.findOrCreate(name = name)
                         else -> P2PRoom.findOrCreate(name = name)
                     } ?: throw Exception("Room is null")
+                    observeRoom(room)
                     roomSnapshot(room)
                 }
             }
@@ -157,6 +276,7 @@ class SkywayFlutterPlugin :
                         "sfu" -> SFURoom.findOrCreate(name = roomName)
                         else -> P2PRoom.findOrCreate(name = roomName)
                     } ?: throw Exception("Room is null")
+                    observeRoom(room)
 
                     val memberInit = RoomMember.Init(
                         name = memberName,
@@ -174,6 +294,7 @@ class SkywayFlutterPlugin :
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        observedRoom = null
         channel.setMethodCallHandler(null)
     }
 }

@@ -33,4 +33,7 @@ class SkywayFlutter {
     memberName: memberName,
     memberMetadata: memberMetadata,
   );
+
+  Stream<Map<String, dynamic>> roomEvents() =>
+      SkywayFlutterPlatform.instance.roomEvents();
 }
