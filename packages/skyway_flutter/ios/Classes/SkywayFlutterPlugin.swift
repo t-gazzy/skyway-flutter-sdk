@@ -1,0 +1,79 @@
+import Flutter
+import SkyWayRoom
+import UIKit
+
+public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
+  private func args(_ call: FlutterMethodCall) -> [String: Any]? {
+    call.arguments as? [String: Any]
+  }
+
+  private func nonEmptyString(_ args: [String: Any], _ key: String) -> String? {
+    guard let value = args[key] as? String, !value.isEmpty else { return nil }
+    return value
+  }
+
+  private func runSetup(
+    _ errorCode: String,
+    result: @escaping FlutterResult,
+    _ operation: @escaping () async throws -> Void
+  ) {
+    Task {
+      do {
+        if Context.isSetup {
+          result(true)
+          return
+        }
+
+        try await operation()
+        result(true)
+      } catch {
+        result(FlutterError(code: errorCode, message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+
+  public static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: "skyway_flutter", binaryMessenger: registrar.messenger())
+    let instance = SkywayFlutterPlugin()
+    registrar.addMethodCallDelegate(instance, channel: channel)
+  }
+
+  public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "setup":
+      guard
+        let args = args(call),
+        let token = nonEmptyString(args, "token")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "token is required", details: nil))
+        return
+      }
+
+      runSetup("SETUP_FAILED", result: result) {
+          let options = ContextOptions()
+          try await Context.setup(withToken: token, options: options)
+      }
+
+    case "setupForDev":
+      guard
+        let args = args(call),
+        let appId = nonEmptyString(args, "appId"),
+        let secretKey = nonEmptyString(args, "secretKey")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "appId and secretKey are required", details: nil))
+        return
+      }
+
+      runSetup("SETUP_FOR_DEV_FAILED", result: result) {
+          let options = ContextOptions()
+          try await Context.setupForDev(withAppId: appId, secretKey: secretKey, options: options)
+      }
+
+    case "isSetup":
+      result(Context.isSetup)
+
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}

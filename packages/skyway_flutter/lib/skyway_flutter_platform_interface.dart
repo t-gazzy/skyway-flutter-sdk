@@ -1,0 +1,37 @@
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
+import 'skyway_flutter_method_channel.dart';
+
+abstract class SkywayFlutterPlatform extends PlatformInterface {
+  /// Constructs a SkywayFlutterPlatform.
+  SkywayFlutterPlatform() : super(token: _token);
+
+  static final Object _token = Object();
+
+  static SkywayFlutterPlatform _instance = MethodChannelSkywayFlutter();
+
+  /// The default instance of [SkywayFlutterPlatform] to use.
+  ///
+  /// Defaults to [MethodChannelSkywayFlutter].
+  static SkywayFlutterPlatform get instance => _instance;
+
+  /// Platform-specific implementations should set this with their own
+  /// platform-specific class that extends [SkywayFlutterPlatform] when
+  /// they register themselves.
+  static set instance(SkywayFlutterPlatform instance) {
+    PlatformInterface.verifyToken(instance, _token);
+    _instance = instance;
+  }
+
+  Future<bool> setup({required String token}) {
+    throw UnimplementedError('setup() has not been implemented.');
+  }
+
+  Future<bool> setupForDev({required String appId, required String secretKey}) {
+    throw UnimplementedError('setupForDev() has not been implemented.');
+  }
+
+  Future<bool> isSetup() {
+    throw UnimplementedError('isSetup() has not been implemented.');
+  }
+}

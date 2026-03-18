@@ -1,0 +1,501 @@
+// swift-interface-format-version: 1.0
+// swift-compiler-version: Apple Swift version 5.10 (swiftlang-5.10.0.13 clang-1500.3.9.4)
+// swift-module-flags: -target arm64-apple-ios14.0 -enable-objc-interop -enable-library-evolution -swift-version 5 -enforce-exclusivity=checked -O -enable-bare-slash-regex -module-name SkyWayRoom
+import Foundation
+@_exported import SkyWayRoom
+import Swift
+import _Concurrency
+import _StringProcessing
+import _SwiftConcurrencyShims
+@_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers @objc open class LocalP2PRoomMember : SkyWayRoom.LocalRoomMember {
+  @objc override public func publish(_ stream: SkyWayRoom.LocalStream, options: SkyWayRoom.RoomPublicationOptions?, completion: ((SkyWayRoom.RoomPublication?, (any Swift.Error)?) -> Swift.Void)?)
+  @objc override public func unpublish(publicationId: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  @objc deinit
+}
+extension SkyWayRoom.LocalRoomMember : SkyWayRoom.LocalPersonDelegate {
+  @objc dynamic public func memberDidLeave(_ member: SkyWayRoom.Member)
+  @objc dynamic public func member(_ member: SkyWayRoom.Member, didUpdateMetadata metatada: Swift.String)
+  @objc dynamic public func memberPublicationListDidChange(_ member: SkyWayRoom.Member)
+  @objc dynamic public func memberSubscriptionListDidChange(_ member: SkyWayRoom.Member)
+  @objc dynamic public func localPerson(_ localPerson: SkyWayRoom.LocalPerson, didPublishStreamOf publication: SkyWayRoom.Publication)
+  @objc dynamic public func localPerson(_ localPerson: SkyWayRoom.LocalPerson, didUnpublishStreamOf publication: SkyWayRoom.Publication)
+  @objc dynamic public func localPerson(_ localPerson: SkyWayRoom.LocalPerson, didSubscribePublicationOf subscription: SkyWayRoom.Subscription)
+  @objc dynamic public func localPerson(_ localPerson: SkyWayRoom.LocalPerson, didUnsubscribePublicationOf subscription: SkyWayRoom.Subscription)
+}
+@_inheritsConvenienceInitializers @objc open class RoomPublicationOptions : SkyWayRoom.PublicationOptions {
+  @objc public var maxSubscribers: Swift.Int32
+  @objc override dynamic public init()
+  @objc deinit
+}
+@_hasMissingDesignatedInitializers @objc open class LocalRoomMember : SkyWayRoom.RoomMember {
+  @objc public var delegate: (any SkyWayRoom.LocalRoomMemberDelegate)? {
+    @objc get
+    @objc set(value)
+  }
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func publish(_ stream: SkyWayRoom.LocalStream, options: SkyWayRoom.RoomPublicationOptions?) async throws -> SkyWayRoom.RoomPublication
+  #endif
+  @objc public func publish(_ stream: SkyWayRoom.LocalStream, options: SkyWayRoom.RoomPublicationOptions?, completion: ((SkyWayRoom.RoomPublication?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func unpublish(publicationId: Swift.String) async throws
+  #endif
+  @objc public func unpublish(publicationId: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func subscribe(publicationId: Swift.String, options: SkyWayRoom.SubscriptionOptions?) async throws -> SkyWayRoom.RoomSubscription
+  #endif
+  @objc public func subscribe(publicationId: Swift.String, options: SkyWayRoom.SubscriptionOptions?, completion: ((SkyWayRoom.RoomSubscription?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func unsubscribe(subscriptionId: Swift.String) async throws
+  #endif
+  @objc public func unsubscribe(subscriptionId: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  @objc deinit
+}
+@objc public protocol LocalRoomMemberDelegate : SkyWayRoom.RoomMemberDelegate {
+  @objc optional func localRoomMember(_ member: SkyWayRoom.LocalRoomMember, didPublishStreamOf publication: SkyWayRoom.RoomPublication)
+  @objc optional func localRoomMember(_ member: SkyWayRoom.LocalRoomMember, didUnpublishStreamOf publication: SkyWayRoom.RoomPublication)
+  @objc optional func localRoomMember(_ member: SkyWayRoom.LocalRoomMember, didSubscribePublicationOf subscription: SkyWayRoom.RoomSubscription)
+  @objc optional func localRoomMember(_ member: SkyWayRoom.LocalRoomMember, didUnsubscribePublicationOf subscription: SkyWayRoom.RoomSubscription)
+}
+@_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers @objc open class LocalSFURoomMember : SkyWayRoom.LocalRoomMember {
+  @objc override public func publish(_ stream: SkyWayRoom.LocalStream, options: SkyWayRoom.RoomPublicationOptions?, completion: ((SkyWayRoom.RoomPublication?, (any Swift.Error)?) -> Swift.Void)?)
+  @objc override public func unpublish(publicationId: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  @objc deinit
+}
+extension SkyWayRoom.P2PRoom {
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, didPublishStreamOf publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, didUnpublishStreamOf publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, publicationDidChangeToEnabled publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, publicationDidChangeToDisabled publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, publication: SkyWayRoom.Publication, metadataDidUpdate metadata: Swift.String)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, didSubscribePublicationOf subscription: SkyWayRoom.Subscription)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, didUnsubscribePublicationOf subscription: SkyWayRoom.Subscription)
+}
+@_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers @objc open class P2PRoom : SkyWayRoom.Room {
+  @objc override public var publications: [SkyWayRoom.RoomPublication] {
+    @objc get
+  }
+  @objc override public var type: SkyWayRoom.RoomType {
+    @objc get
+  }
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public class func create(with options: SkyWayRoom.Room.InitOptions?) async throws -> SkyWayRoom.P2PRoom
+  #endif
+  @objc override public class func create(with options: SkyWayRoom.Room.InitOptions?, completion: ((SkyWayRoom.P2PRoom?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public class func find(by query: SkyWayRoom.Room.Query) async throws -> SkyWayRoom.P2PRoom
+  #endif
+  @objc override public class func find(by query: SkyWayRoom.Room.Query, completion: ((SkyWayRoom.P2PRoom?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public class func findOrCreate(with options: SkyWayRoom.Room.InitOptions) async throws -> SkyWayRoom.P2PRoom
+  #endif
+  @objc public class func findOrCreate(options: SkyWayRoom.Room.InitOptions, completion: ((SkyWayRoom.P2PRoom?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public func join(with options: SkyWayRoom.Room.MemberInitOptions?) async throws -> SkyWayRoom.LocalP2PRoomMember
+  #endif
+  @objc override public func join(with options: SkyWayRoom.Room.MemberInitOptions?, completion: ((SkyWayRoom.LocalP2PRoomMember?, (any Swift.Error)?) -> Swift.Void)?)
+  @objc deinit
+}
+extension SkyWayRoom.RemoteRoomMember : SkyWayRoom.RemotePersonDelegate {
+  @objc dynamic public func memberDidLeave(_ member: SkyWayRoom.Member)
+  @objc dynamic public func member(_ member: SkyWayRoom.Member, didUpdateMetadata metatada: Swift.String)
+  public func memberPublicationListDidChanged(_ member: SkyWayRoom.Member)
+  public func memberSubscriptionListDidChanged(_ member: SkyWayRoom.Member)
+  @objc dynamic public func remotePerson(_ remotePerson: SkyWayRoom.RemotePerson, didSubscribePublicationOf subscription: SkyWayRoom.Subscription)
+  @objc dynamic public func remotePerson(_ remotePerson: SkyWayRoom.RemotePerson, didUnsubscribePublicationOf subscription: SkyWayRoom.Subscription)
+}
+@_hasMissingDesignatedInitializers @objc open class RemoteRoomMember : SkyWayRoom.RoomMember {
+  @objc public var delegate: (any SkyWayRoom.RemoteRoomMemberDelegate)? {
+    @objc get
+    @objc set(value)
+  }
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func subscribe(publicationId: Swift.String) async throws -> SkyWayRoom.RoomSubscription
+  #endif
+  @objc public func subscribe(publicationId: Swift.String, completion: ((SkyWayRoom.RoomSubscription?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func unsubscribe(subscriptionId: Swift.String) async throws
+  #endif
+  @objc public func unsubscribe(subscriptionId: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  @objc deinit
+}
+@objc public protocol RemoteRoomMemberDelegate : SkyWayRoom.RoomMemberDelegate {
+  @objc optional func remoteRoomMember(_ member: SkyWayRoom.RemoteRoomMember, didSubscribePublicationOf subscription: SkyWayRoom.RoomSubscription)
+  @objc optional func remoteRoomMember(_ member: SkyWayRoom.RemoteRoomMember, didUnsubscribePublicationOf subscription: SkyWayRoom.RoomSubscription)
+}
+extension SkyWayRoom.Room : SkyWayRoom.ChannelDelegate {
+  @objc dynamic public func channelDidClose(_ channel: SkyWayRoom.Channel)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, didUpdateMetadata metadata: Swift.String)
+  @objc dynamic public func channelMemberListDidChange(_ channel: SkyWayRoom.Channel)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, memberDidJoin member: SkyWayRoom.Member)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, memberDidLeave member: SkyWayRoom.Member)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, member: SkyWayRoom.Member, metadataDidUpdate metadata: Swift.String)
+  @objc dynamic public func channelPublicationListDidChange(_ channel: SkyWayRoom.Channel)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, didPublishStreamOf publication: SkyWayRoom.Publication)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, didUnpublishStreamOf publication: SkyWayRoom.Publication)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, publicationDidChangeToEnabled publication: SkyWayRoom.Publication)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, publicationDidChangeToDisabled publication: SkyWayRoom.Publication)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, publication: SkyWayRoom.Publication, metadataDidUpdate metadata: Swift.String)
+  @objc dynamic public func channelSubscriptionListDidChange(_ channel: SkyWayRoom.Channel)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, didSubscribePublicationOf subscription: SkyWayRoom.Subscription)
+  @objc dynamic public func channel(_ channel: SkyWayRoom.Channel, didUnsubscribePublicationOf subscription: SkyWayRoom.Subscription)
+}
+@objc public enum RoomState : Swift.Int {
+  case opened
+  case closed
+  public init?(rawValue: Swift.Int)
+  public typealias RawValue = Swift.Int
+  public var rawValue: Swift.Int {
+    get
+  }
+}
+@_hasMissingDesignatedInitializers @objc open class Room : ObjectiveC.NSObject, Swift.Identifiable {
+  @_inheritsConvenienceInitializers @objc public class InitOptions : ObjectiveC.NSObject {
+    @objc public var name: Swift.String?
+    @objc public var metadata: Swift.String?
+    @objc override dynamic public init()
+    @objc deinit
+  }
+  @_inheritsConvenienceInitializers @objc public class Query : ObjectiveC.NSObject {
+    @objc public var id: Swift.String?
+    @objc public var name: Swift.String?
+    @objc override dynamic public init()
+    @objc deinit
+  }
+  @_inheritsConvenienceInitializers @objc public class MemberInitOptions : ObjectiveC.NSObject {
+    @objc public var name: Swift.String?
+    @objc public var metadata: Swift.String?
+    @objc public var keepaliveIntervalSec: Swift.Int32
+    @objc public var keepaliveIntervalGapSec: Swift.Int32
+    @objc override dynamic public init()
+    @objc deinit
+  }
+  @objc public var id: Swift.String {
+    @objc get
+  }
+  @objc public var name: Swift.String? {
+    @objc get
+  }
+  @objc public var type: SkyWayRoom.RoomType {
+    @objc get
+  }
+  @objc public var metadata: Swift.String? {
+    @objc get
+  }
+  @objc public var state: SkyWayRoom.RoomState {
+    @objc get
+  }
+  @objc public var members: [SkyWayRoom.RoomMember] {
+    @objc get
+  }
+  @objc public var publications: [SkyWayRoom.RoomPublication] {
+    @objc get
+  }
+  @objc public var subscriptions: [SkyWayRoom.RoomSubscription] {
+    @objc get
+  }
+  @objc weak public var delegate: (any SkyWayRoom.RoomDelegate)?
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public class func create(with options: SkyWayRoom.Room.InitOptions?) async throws -> SkyWayRoom.Room
+  #endif
+  @objc public class func create(with options: SkyWayRoom.Room.InitOptions?, completion: ((SkyWayRoom.Room?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public class func find(by query: SkyWayRoom.Room.Query) async throws -> SkyWayRoom.Room
+  #endif
+  @objc public class func find(by query: SkyWayRoom.Room.Query, completion: ((SkyWayRoom.Room?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public class func findOrCreate(with options: SkyWayRoom.Room.InitOptions) async throws -> SkyWayRoom.Room
+  #endif
+  @objc public class func findOrCreate(with options: SkyWayRoom.Room.InitOptions, completion: ((SkyWayRoom.Room?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func join(with options: SkyWayRoom.Room.MemberInitOptions?) async throws -> SkyWayRoom.LocalRoomMember
+  #endif
+  @objc public func join(with options: SkyWayRoom.Room.MemberInitOptions?, completion: ((SkyWayRoom.LocalRoomMember?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func updateMetadata(_ metadata: Swift.String) async throws
+  #endif
+  @objc public func updateMetadata(_ metadata: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func leave(_ member: SkyWayRoom.RoomMember) async throws
+  #endif
+  @objc public func leave(_ member: SkyWayRoom.RoomMember, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func close() async throws
+  #endif
+  @objc public func close(completion: (((any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func dispose() async throws
+  #endif
+  @objc public func dispose(completion: (((any Swift.Error)?) -> Swift.Void)?)
+  @objc public static func getSDKVersion() -> Swift.String
+  @objc override dynamic open func isEqual(_ object: Any?) -> Swift.Bool
+  @objc override dynamic open var hash: Swift.Int {
+    @objc get
+  }
+  public typealias ID = Swift.String
+  @objc deinit
+}
+@objc public protocol RoomDelegate {
+  @objc optional func roomDidClose(_ room: SkyWayRoom.Room)
+  @objc optional func room(_ room: SkyWayRoom.Room, didUpdateMetadata metadata: Swift.String)
+  @objc optional func roomMemberListDidChange(_ room: SkyWayRoom.Room)
+  @objc optional func room(_ room: SkyWayRoom.Room, memberDidJoin member: SkyWayRoom.RoomMember)
+  @objc optional func room(_ room: SkyWayRoom.Room, memberDidLeave member: SkyWayRoom.RoomMember)
+  @objc optional func room(_ room: SkyWayRoom.Room, member: SkyWayRoom.RoomMember, metadataDidUpdate metadata: Swift.String)
+  @objc optional func roomPublicationListDidChange(_ room: SkyWayRoom.Room)
+  @objc optional func room(_ room: SkyWayRoom.Room, didPublishStreamOf publication: SkyWayRoom.RoomPublication)
+  @objc optional func room(_ room: SkyWayRoom.Room, didUnpublishStreamOf publication: SkyWayRoom.RoomPublication)
+  @objc optional func room(_ room: SkyWayRoom.Room, publicationDidChangeToEnabled publication: SkyWayRoom.RoomPublication)
+  @objc optional func room(_ room: SkyWayRoom.Room, publicationDidChangeToDisabled publication: SkyWayRoom.RoomPublication)
+  @objc optional func room(_ room: SkyWayRoom.Room, publication: SkyWayRoom.RoomPublication, metadataDidUpdate metadata: Swift.String)
+  @objc optional func roomSubscriptionListDidChange(_ room: SkyWayRoom.Room)
+  @objc optional func room(_ room: SkyWayRoom.Room, didSubscribePublicationOf subscription: SkyWayRoom.RoomSubscription)
+  @objc optional func room(_ room: SkyWayRoom.Room, didUnsubscribePublicationOf subscription: SkyWayRoom.RoomSubscription)
+}
+@_hasMissingDesignatedInitializers @objc open class RoomMember : ObjectiveC.NSObject, Swift.Identifiable {
+  @objc final public let roomId: Swift.String
+  @objc final public let roomName: Swift.String?
+  @objc final public let roomType: SkyWayRoom.RoomType
+  @objc public var id: Swift.String {
+    @objc get
+  }
+  @objc public var name: Swift.String? {
+    @objc get
+  }
+  @objc public var metadata: Swift.String? {
+    @objc get
+  }
+  @objc public var side: SkyWayRoom.Side {
+    @objc get
+  }
+  @objc public var state: SkyWayRoom.MemberState {
+    @objc get
+  }
+  @objc public var publications: [SkyWayRoom.RoomPublication] {
+    @objc get
+  }
+  @objc public var subscriptions: [SkyWayRoom.RoomSubscription] {
+    @objc get
+  }
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func updateMetadata(_ metadata: Swift.String) async throws
+  #endif
+  @objc public func updateMetadata(_ metadata: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func leave() async throws
+  #endif
+  @objc public func leave(completion: (((any Swift.Error)?) -> Swift.Void)?)
+  @objc override dynamic open func isEqual(_ object: Any?) -> Swift.Bool
+  @objc override dynamic open var hash: Swift.Int {
+    @objc get
+  }
+  public typealias ID = Swift.String
+  @objc deinit
+}
+@objc public protocol RoomMemberDelegate {
+  @objc optional func memberDidLeave(_ member: SkyWayRoom.RoomMember)
+  @objc optional func member(_ member: SkyWayRoom.RoomMember, didUpdateMetadata metadata: Swift.String)
+  @objc optional func memberPublicationListDidChange(_ member: SkyWayRoom.RoomMember)
+  @objc optional func memberSubscriptionListDidChange(_ member: SkyWayRoom.RoomMember)
+}
+extension SkyWayRoom.RoomPublication : SkyWayRoom.PublicationDelegate {
+  @objc dynamic public func publication(_ publication: SkyWayRoom.Publication, subscribed subscription: SkyWayRoom.Subscription)
+  @objc dynamic public func publication(_ publication: SkyWayRoom.Publication, unsubscribed subscription: SkyWayRoom.Subscription)
+  @objc dynamic public func publicationSubscriptionListDidChange(_ publication: SkyWayRoom.Publication)
+  @objc dynamic public func publication(_ publication: SkyWayRoom.Publication, didUpdateMetadata metadata: Swift.String)
+  @objc dynamic public func publicationEnabled(_ publication: SkyWayRoom.Publication)
+  @objc dynamic public func publicationDisabled(_ publication: SkyWayRoom.Publication)
+  @objc dynamic public func publicationStateDidChange(_ publication: SkyWayRoom.Publication)
+  @objc dynamic public func publication(_ publication: SkyWayRoom.Publication, connectionStateDidChange connectionState: SkyWayRoom.ConnectionState)
+}
+@_hasMissingDesignatedInitializers @objc open class RoomPublication : ObjectiveC.NSObject, Swift.Identifiable {
+  @objc public var id: Swift.String {
+    @objc get
+  }
+  @objc public var publisher: SkyWayRoom.RoomMember? {
+    @objc get
+  }
+  @objc public var subscriptions: [SkyWayRoom.RoomSubscription] {
+    @objc get
+  }
+  @objc public var contentType: SkyWayRoom.ContentType {
+    @objc get
+  }
+  @objc public var metadata: Swift.String? {
+    @objc get
+  }
+  @objc public var codecCapabilities: [SkyWayRoom.Codec] {
+    @objc get
+  }
+  @objc public var encodings: [SkyWayRoom.Encoding] {
+    @objc get
+  }
+  @objc public var state: SkyWayRoom.PublicationState {
+    @objc get
+  }
+  @objc public var stream: SkyWayRoom.LocalStream? {
+    @objc get
+  }
+  @objc public var type: SkyWayRoom.PublicationType {
+    @objc get
+  }
+  @objc public var delegate: (any SkyWayRoom.RoomPublicationDelegate)? {
+    @objc get
+    @objc set(value)
+  }
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func updateMetadata(_ metadata: Swift.String) async throws
+  #endif
+  @objc public func updateMetadata(_ metadata: Swift.String, completion: (((any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func enable() async throws
+  #endif
+  @objc public func enable(completion: (((any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc public func disable() async throws
+  #endif
+  @objc public func disable(completion: (((any Swift.Error)?) -> Swift.Void)?)
+  @available(*, deprecated, message: "SkyWayRoom v2.0.0で非推奨となりました。")
+  @objc public func getStats(memberId: Swift.String) -> SkyWayRoom.WebRTCStats?
+  @objc public func update(_ encodings: [SkyWayRoom.Encoding]) -> Swift.Bool
+  @objc public func replace(_ stream: SkyWayRoom.LocalStream)
+  @objc override dynamic open func isEqual(_ object: Any?) -> Swift.Bool
+  @objc override dynamic open var hash: Swift.Int {
+    @objc get
+  }
+  public typealias ID = Swift.String
+  @objc deinit
+}
+@objc public protocol RoomPublicationDelegate {
+  @objc optional func publication(_ publication: SkyWayRoom.RoomPublication, subscribed subscription: SkyWayRoom.RoomSubscription)
+  @objc optional func publication(_ publication: SkyWayRoom.RoomPublication, unsubscribed subscription: SkyWayRoom.RoomSubscription)
+  @objc optional func publicationSubscriptionListDidChange(_ publication: SkyWayRoom.RoomPublication)
+  @objc optional func publication(_ publication: SkyWayRoom.RoomPublication, didUpdateMetadata metadata: Swift.String)
+  @objc optional func publicationEnabled(_ publication: SkyWayRoom.RoomPublication)
+  @objc optional func publicationDisabled(_ publication: SkyWayRoom.RoomPublication)
+  @objc optional func publicationStateDidChange(_ publication: SkyWayRoom.RoomPublication)
+  @objc optional func publication(_ publication: SkyWayRoom.RoomPublication, connectionStateDidChange connectionState: SkyWayRoom.ConnectionState)
+}
+extension SkyWayRoom.RoomSubscription : SkyWayRoom.SubscriptionDelegate {
+  @objc dynamic public func subscription(_ subscription: SkyWayRoom.Subscription, connectionStateDidChange connectionState: SkyWayRoom.ConnectionState)
+  @objc dynamic public func subscription(_ subscription: SkyWayRoom.Subscription, didAttach stream: SkyWayRoom.RemoteStream)
+}
+@_hasMissingDesignatedInitializers @objc open class RoomSubscription : ObjectiveC.NSObject, Swift.Identifiable {
+  @objc public var id: Swift.String {
+    @objc get
+  }
+  @objc public var contentType: SkyWayRoom.ContentType {
+    @objc get
+  }
+  @objc public var publication: SkyWayRoom.RoomPublication? {
+    @objc get
+  }
+  @objc public var subscriber: SkyWayRoom.RoomMember? {
+    @objc get
+  }
+  @objc public var state: SkyWayRoom.SubscriptionState {
+    @objc get
+  }
+  @objc public var stream: SkyWayRoom.RemoteStream? {
+    @objc get
+  }
+  @objc public var preferredEncodingId: Swift.String? {
+    @objc get
+  }
+  @objc public var delegate: (any SkyWayRoom.RoomSubscriptionDelegate)? {
+    @objc get
+    @objc set(value)
+  }
+  @objc public func changePreferredEncoding(encodingId: Swift.String) -> Swift.Bool
+  @available(*, deprecated, message: "SkyWayRoom v2.0.0で非推奨となりました。")
+  @objc public func getStats() -> SkyWayRoom.WebRTCStats?
+  @objc override dynamic open func isEqual(_ object: Any?) -> Swift.Bool
+  @objc override dynamic open var hash: Swift.Int {
+    @objc get
+  }
+  public typealias ID = Swift.String
+  @objc deinit
+}
+@objc public protocol RoomSubscriptionDelegate {
+  @objc optional func subscription(_ subscription: SkyWayRoom.RoomSubscription, connectionStateDidChange connectionState: SkyWayRoom.ConnectionState)
+  @objc optional func subscription(_ subscription: SkyWayRoom.RoomSubscription, didAttach stream: SkyWayRoom.RemoteStream)
+}
+extension SkyWayRoom.SFURoom {
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, didPublishStreamOf publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, didUnpublishStreamOf publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, publicationDidChangeToEnabled publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, publicationDidChangeToDisabled publication: SkyWayRoom.Publication)
+  @objc override dynamic public func channel(_ channel: SkyWayRoom.Channel, publication: SkyWayRoom.Publication, metadataDidUpdate metadata: Swift.String)
+}
+@_inheritsConvenienceInitializers @_hasMissingDesignatedInitializers @objc open class SFURoom : SkyWayRoom.Room {
+  @objc override public var type: SkyWayRoom.RoomType {
+    @objc get
+  }
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(*, deprecated, message: "SkyWayRoom v3.1.0で非推奨となりました。")
+  @objc public class func create(with options: SkyWayRoom.Room.InitOptions?, sfuOptions: SkyWayRoom.SFUBotPluginOptions? = nil) async throws -> SkyWayRoom.SFURoom
+  #endif
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public class func create(with options: SkyWayRoom.Room.InitOptions?) async throws -> SkyWayRoom.SFURoom
+  #endif
+  @available(*, deprecated, message: "SkyWayRoom v3.1.0で非推奨となりました。")
+  @objc public class func create(with options: SkyWayRoom.Room.InitOptions?, sfuOptions: SkyWayRoom.SFUBotPluginOptions? = nil, completion: ((SkyWayRoom.SFURoom?, (any Swift.Error)?) -> Swift.Void)?)
+  @objc override public class func create(with options: SkyWayRoom.Room.InitOptions?, completion: ((SkyWayRoom.SFURoom?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(*, deprecated, message: "SkyWayRoom v3.1.0で非推奨となりました。")
+  @objc public class func find(by query: SkyWayRoom.Room.Query, sfuOption: SkyWayRoom.SFUBotPluginOptions? = nil) async throws -> SkyWayRoom.SFURoom
+  #endif
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public class func find(by query: SkyWayRoom.Room.Query) async throws -> SkyWayRoom.SFURoom
+  #endif
+  @available(*, deprecated, message: "SkyWayRoom v3.1.0で非推奨となりました。")
+  @objc public class func find(by query: SkyWayRoom.Room.Query, sfuOptions: SkyWayRoom.SFUBotPluginOptions? = nil, completion: ((SkyWayRoom.SFURoom?, (any Swift.Error)?) -> Swift.Void)?)
+  @objc override public class func find(by query: SkyWayRoom.Room.Query, completion: ((SkyWayRoom.SFURoom?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(*, deprecated, message: "SkyWayRoom v3.1.0で非推奨となりました。")
+  @objc public class func findOrCreate(with options: SkyWayRoom.Room.InitOptions, sfuOptions: SkyWayRoom.SFUBotPluginOptions? = nil) async throws -> SkyWayRoom.SFURoom
+  #endif
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public class func findOrCreate(with options: SkyWayRoom.Room.InitOptions) async throws -> SkyWayRoom.SFURoom
+  #endif
+  @available(*, deprecated, message: "SkyWayRoom v3.1.0で非推奨となりました。")
+  @objc public class func findOrCreate(with options: SkyWayRoom.Room.InitOptions, sfuOptions: SkyWayRoom.SFUBotPluginOptions? = nil, completion: ((SkyWayRoom.SFURoom?, (any Swift.Error)?) -> Swift.Void)?)
+  @objc override public class func findOrCreate(with options: SkyWayRoom.Room.InitOptions, completion: ((SkyWayRoom.SFURoom?, (any Swift.Error)?) -> Swift.Void)?)
+  #if compiler(>=5.3) && $AsyncAwait
+  @available(iOS 13.0, *)
+  @objc override public func join(with options: SkyWayRoom.Room.MemberInitOptions?) async throws -> SkyWayRoom.LocalSFURoomMember
+  #endif
+  @objc override public func join(with options: SkyWayRoom.Room.MemberInitOptions?, completion: ((SkyWayRoom.LocalSFURoomMember?, (any Swift.Error)?) -> Swift.Void)?)
+  @objc override public var publications: [SkyWayRoom.RoomPublication] {
+    @objc get
+  }
+  @objc deinit
+}
+extension SkyWayRoom.RoomState : Swift.Equatable {}
+extension SkyWayRoom.RoomState : Swift.Hashable {}
+extension SkyWayRoom.RoomState : Swift.RawRepresentable {}

@@ -1,0 +1,90 @@
+package com.example.skyway_flutter
+
+import android.content.Context
+import com.ntt.skyway.core.SkyWayContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.MethodChannel.MethodCallHandler
+import io.flutter.plugin.common.MethodChannel.Result
+
+/** SkywayFlutterPlugin */
+class SkywayFlutterPlugin :
+    FlutterPlugin,
+    MethodCallHandler {
+    // The MethodChannel that will the communication between Flutter and native Android
+    //
+    // This local reference serves to register the plugin with the Flutter Engine and unregister it
+    // when the Flutter Engine is detached from the Activity
+    private lateinit var channel: MethodChannel
+    private lateinit var applicationContext: Context
+
+    private fun runSetup(
+        errorCode: String,
+        result: Result,
+        block: suspend () -> Boolean
+    ) {
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                result.success(block())
+            } catch (e: Exception) {
+                result.error(errorCode, e.message, null)
+            }
+        }
+    }
+
+    override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
+        applicationContext = flutterPluginBinding.applicationContext
+        channel = MethodChannel(flutterPluginBinding.binaryMessenger, "skyway_flutter")
+        channel.setMethodCallHandler(this)
+    }
+
+    override fun onMethodCall(
+        call: MethodCall,
+        result: Result
+    ) {
+        when (call.method) {
+            "setup" -> {
+                val token = call.argument<String>("token")
+                if (token.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "token is required", null)
+                    return
+                }
+
+                runSetup("SETUP_FAILED", result) {
+                    val options = SkyWayContext.Options()
+                    SkyWayContext.setup(applicationContext, token, options)
+                }
+            }
+
+            "setupForDev" -> {
+                val appId = call.argument<String>("appId")
+                val secretKey = call.argument<String>("secretKey")
+                if (appId.isNullOrBlank() || secretKey.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "appId and secretKey are required", null)
+                    return
+                }
+
+                runSetup("SETUP_FOR_DEV_FAILED", result) {
+                    val options = SkyWayContext.Options()
+                    SkyWayContext.setupForDev(applicationContext, appId, secretKey, options)
+                }
+            }
+
+            "isSetup" -> {
+                result.success(SkyWayContext.isSetup)
+            }
+
+            else -> {
+                result.notImplemented()
+            }
+        }
+    }
+
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel.setMethodCallHandler(null)
+    }
+}

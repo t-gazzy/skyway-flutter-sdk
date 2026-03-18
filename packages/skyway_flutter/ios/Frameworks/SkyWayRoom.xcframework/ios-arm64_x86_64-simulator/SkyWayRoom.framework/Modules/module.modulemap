@@ -1,0 +1,11 @@
+framework module SkyWayRoom {
+  umbrella header "SkyWayRoom.h"
+  export *
+
+  module * { export * }
+}
+
+module SkyWayRoom.Swift {
+  header "SkyWayRoom-Swift.h"
+  requires objc
+}
