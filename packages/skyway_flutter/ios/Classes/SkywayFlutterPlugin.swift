@@ -75,6 +75,9 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   private var roomDelegates: [String: RoomEventDelegate] = [:]
   private var lastJoinedMember: LocalRoomMember?
   private var lastJoinedRoom: Room?
+  private var audioSource: AudioSource?
+  private var audioStream: LocalAudioStream?
+  private var audioPublication: RoomPublication?
 
   private func args(_ call: FlutterMethodCall) -> [String: Any]? {
     call.arguments as? [String: Any]
@@ -289,6 +292,32 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           result(true)
         } catch {
           result(FlutterError(code: "LEAVE_ROOM_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
+    case "publishAudio":
+      guard let member = lastJoinedMember else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+
+      Task {
+        do {
+          let audioSource = AudioSource()
+          let audioStream = LocalAudioStream(audioSource)
+          let publication = try await member.publish(audioStream)
+
+          self.audioSource = audioSource
+          self.audioStream = audioStream
+          self.audioPublication = publication
+
+          result([
+            "publicationId": publication.id,
+            "state": "\(publication.state)",
+            "type": "\(publication.type)",
+          ])
+        } catch {
+          result(FlutterError(code: "PUBLISH_AUDIO_FAILED", message: error.localizedDescription, details: nil))
         }
       }
 

@@ -89,4 +89,12 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
         'roomName': roomName,
         'type': roomType,
       });
+
+  @override
+  Future<Map<String, dynamic>> publishAudio() async {
+    final result = await methodChannel.invokeMapMethod<String, dynamic>(
+      'publishAudio',
+    );
+    return result ?? {};
+  }
 }

@@ -60,6 +60,13 @@ class MockSkywayFlutterPlatform
   @override
   Future<bool> leaveRoom({required String roomName, String roomType = 'p2p'}) =>
       Future.value(true);
+
+  @override
+  Future<Map<String, dynamic>> publishAudio() => Future.value({
+    'publicationId': 'mock-publication-id',
+    'state': 'enabled',
+    'type': 'audio',
+  });
 }
 
 void main() {

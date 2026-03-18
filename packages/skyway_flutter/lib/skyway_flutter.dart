@@ -42,4 +42,7 @@ class SkywayFlutter {
         roomName: roomName,
         roomType: roomType,
       );
+
+  Future<Map<String, dynamic>> publishAudio() =>
+      SkywayFlutterPlatform.instance.publishAudio();
 }

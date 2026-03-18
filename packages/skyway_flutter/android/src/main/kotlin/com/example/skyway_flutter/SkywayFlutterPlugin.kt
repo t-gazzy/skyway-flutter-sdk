@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.ntt.skyway.core.SkyWayContext
+import com.ntt.skyway.core.content.local.LocalStream
 import com.ntt.skyway.room.Room
 import com.ntt.skyway.room.RoomPublication
 import com.ntt.skyway.room.RoomSubscription
@@ -32,6 +33,9 @@ class SkywayFlutterPlugin :
     private lateinit var applicationContext: Context
     private var observedRoom: Room? = null
     private var lastJoinedMember: LocalRoomMember? = null
+    private var audioSource: Any? = null
+    private var audioStream: Any? = null
+    private var audioPublication: RoomPublication? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun runSetup(
@@ -303,6 +307,41 @@ class SkywayFlutterPlugin :
                 }
             }
 
+            "publishAudio" -> {
+                val member = lastJoinedMember
+                if (member == null) {
+                    result.error("INVALID_STATE", "Not joined to any room", null)
+                    return
+                }
+
+                runAsync("PUBLISH_AUDIO_FAILED", result) {
+                    try {
+                        val sourceClass = Class.forName("com.ntt.skyway.core.content.local.source.AudioSource")
+                        val sourceConstructor = sourceClass.getDeclaredConstructor()
+                        sourceConstructor.isAccessible = true
+                        val source = sourceConstructor.newInstance()
+                        val streamAny = sourceClass.getMethod("createStream").invoke(source)
+                        val stream = streamAny as? LocalStream
+                            ?: throw Exception("Audio stream is not LocalStream")
+
+                        val publication = member.publish(stream)
+                            ?: throw Exception("Publication is null")
+
+                        this.audioSource = source
+                        this.audioStream = stream
+                        this.audioPublication = publication
+
+                        mapOf(
+                            "publicationId" to publication.id,
+                            "state" to publication.state.name.lowercase(),
+                            "type" to publication.type.name.lowercase(),
+                        )
+                    } catch (e: Exception) {
+                        throw Exception("Failed to publish audio: ${e.message}")
+                    }
+                }
+            }
+
             else -> {
                 result.notImplemented()
             }
@@ -311,6 +350,9 @@ class SkywayFlutterPlugin :
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         observedRoom = null
+        audioSource = null
+        audioStream = null
+        audioPublication = null
         channel.setMethodCallHandler(null)
     }
 }

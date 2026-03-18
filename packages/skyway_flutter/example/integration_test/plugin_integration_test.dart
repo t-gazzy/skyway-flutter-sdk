@@ -169,4 +169,32 @@ void main() {
 
     expect(leaveOk, isTrue);
   });
+
+  testWidgets('publishAudio test', (WidgetTester tester) async {
+    _expectCredentialsProvided();
+
+    final SkywayFlutter plugin = SkywayFlutter();
+
+    final bool setupOk = await plugin.setupForDev(
+      appId: _appId,
+      secretKey: _secretKey,
+    );
+    expect(setupOk, isTrue);
+
+    final roomName = 'publish-room-${DateTime.now().millisecondsSinceEpoch}';
+    final member = await plugin.joinRoom(
+      roomName: roomName,
+      roomType: 'p2p',
+      memberName: 'publish-member',
+    );
+
+    expect(member['id'], isNotNull);
+
+    final publication = await plugin.publishAudio();
+
+    expect(publication['publicationId'], isNotNull);
+    expect((publication['publicationId'] as String).isNotEmpty, isTrue);
+    expect(publication['state'], isNotNull);
+    expect(publication['type'], isNotNull);
+  });
 }
