@@ -32,6 +32,23 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     }
   }
 
+  private func nullable(_ value: Any?) -> Any {
+    value ?? NSNull()
+  }
+
+  private func roomSnapshot(_ room: Room) -> [String: Any] {
+    [
+      "id": room.id,
+      "name": nullable(room.name),
+      "type": "\(room.type)",
+      "metadata": nullable(room.metadata),
+      "state": "\(room.state)",
+      "memberCount": room.members.count,
+      "publicationCount": room.publications.count,
+      "subscriptionCount": room.subscriptions.count,
+    ]
+  }
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "skyway_flutter", binaryMessenger: registrar.messenger())
     let instance = SkywayFlutterPlugin()
@@ -96,7 +113,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
             room = try await P2PRoom.findOrCreate(with: options)
           }
 
-          result(["id": room.id, "name": room.name as Any])
+          result(roomSnapshot(room))
         } catch {
           result(FlutterError(code: "FIND_OR_CREATE_ROOM_FAILED", message: error.localizedDescription, details: nil))
         }

@@ -23,7 +23,16 @@ class MockSkywayFlutterPlatform
   Future<Map<String, dynamic>> findOrCreateRoom({
     required String name,
     String roomType = 'p2p',
-  }) => Future.value({'id': 'mock-room-id', 'name': name});
+  }) => Future.value({
+    'id': 'mock-room-id',
+    'name': name,
+    'type': roomType,
+    'metadata': null,
+    'state': 'opened',
+    'memberCount': 0,
+    'publicationCount': 0,
+    'subscriptionCount': 0,
+  });
 }
 
 void main() {
@@ -68,6 +77,10 @@ void main() {
     final room = await skywayFlutterPlugin.findOrCreateRoom(name: 'test-room');
     expect(room['id'], isNotEmpty);
     expect(room['name'], 'test-room');
+    expect(room['type'], 'p2p');
+    expect(room['memberCount'], 0);
+    expect(room['publicationCount'], 0);
+    expect(room['subscriptionCount'], 0);
   });
 
   test('findOrCreateRoom sfu type', () async {
@@ -81,5 +94,6 @@ void main() {
     );
     expect(room['id'], isNotEmpty);
     expect(room['name'], 'sfu-room');
+    expect(room['type'], 'sfu');
   });
 }

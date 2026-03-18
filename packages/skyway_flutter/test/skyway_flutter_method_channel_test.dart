@@ -28,6 +28,12 @@ void main() {
               return <String, dynamic>{
                 'id': 'channel-room-id',
                 'name': args['name'] as String,
+                'type': args['type'] as String,
+                'metadata': null,
+                'state': 'opened',
+                'memberCount': 1,
+                'publicationCount': 2,
+                'subscriptionCount': 3,
               };
             default:
               return false;
@@ -56,5 +62,9 @@ void main() {
     final room = await platform.findOrCreateRoom(name: 'room-a');
     expect(room['id'], 'channel-room-id');
     expect(room['name'], 'room-a');
+    expect(room['type'], 'p2p');
+    expect(room['memberCount'], 1);
+    expect(room['publicationCount'], 2);
+    expect(room['subscriptionCount'], 3);
   });
 }

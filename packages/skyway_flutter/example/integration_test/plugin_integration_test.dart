@@ -49,5 +49,10 @@ void main() {
     expect(room['id'], isNotNull);
     expect((room['id'] as String).isNotEmpty, isTrue);
     expect(room['name'], isNotNull);
+    expect(room['type'], isNotNull);
+    expect(room['state'], isNotNull);
+    expect(room['memberCount'], isA<int>());
+    expect(room['publicationCount'], isA<int>());
+    expect(room['subscriptionCount'], isA<int>());
   });
 }

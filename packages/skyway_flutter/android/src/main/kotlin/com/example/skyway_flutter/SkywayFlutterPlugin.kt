@@ -2,6 +2,7 @@ package com.example.skyway_flutter
 
 import android.content.Context
 import com.ntt.skyway.core.SkyWayContext
+import com.ntt.skyway.room.Room
 import com.ntt.skyway.room.p2p.P2PRoom
 import com.ntt.skyway.room.sfu.SFURoom
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +51,19 @@ class SkywayFlutterPlugin :
                 result.error(errorCode, e.message, null)
             }
         }
+    }
+
+    private fun roomSnapshot(room: Room): Map<String, Any?> {
+        return mapOf(
+            "id" to room.id,
+            "name" to room.name,
+            "type" to room.type.name.lowercase(),
+            "metadata" to room.metadata,
+            "state" to room.state.name.lowercase(),
+            "memberCount" to room.members.size,
+            "publicationCount" to room.publications.size,
+            "subscriptionCount" to room.subscriptions.size,
+        )
     }
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
@@ -107,7 +121,7 @@ class SkywayFlutterPlugin :
                         "sfu" -> SFURoom.findOrCreate(name = name)
                         else -> P2PRoom.findOrCreate(name = name)
                     } ?: throw Exception("Room is null")
-                    mapOf("id" to room.id, "name" to room.name)
+                    roomSnapshot(room)
                 }
             }
 
