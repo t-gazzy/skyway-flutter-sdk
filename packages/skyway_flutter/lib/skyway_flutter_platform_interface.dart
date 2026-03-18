@@ -54,4 +54,8 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
   Stream<Map<String, dynamic>> roomEvents() {
     throw UnimplementedError('roomEvents() has not been implemented.');
   }
+
+  Future<bool> leaveRoom({required String roomName, String roomType = 'p2p'}) {
+    throw UnimplementedError('leaveRoom() has not been implemented.');
+  }
 }

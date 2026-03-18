@@ -36,4 +36,10 @@ class SkywayFlutter {
 
   Stream<Map<String, dynamic>> roomEvents() =>
       SkywayFlutterPlatform.instance.roomEvents();
+
+  Future<bool> leaveRoom({required String roomName, String roomType = 'p2p'}) =>
+      SkywayFlutterPlatform.instance.leaveRoom(
+        roomName: roomName,
+        roomType: roomType,
+      );
 }

@@ -140,4 +140,33 @@ void main() {
       await sub.cancel();
     }
   });
+
+  testWidgets('leaveRoom test', (WidgetTester tester) async {
+    _expectCredentialsProvided();
+
+    final SkywayFlutter plugin = SkywayFlutter();
+
+    final bool setupOk = await plugin.setupForDev(
+      appId: _appId,
+      secretKey: _secretKey,
+    );
+    expect(setupOk, isTrue);
+
+    final roomName = 'leave-room-${DateTime.now().millisecondsSinceEpoch}';
+    final member = await plugin.joinRoom(
+      roomName: roomName,
+      roomType: 'p2p',
+      memberName: 'leave-member',
+    );
+
+    expect(member['id'], isNotNull);
+    expect((member['id'] as String).isNotEmpty, isTrue);
+
+    final bool leaveOk = await plugin.leaveRoom(
+      roomName: roomName,
+      roomType: 'p2p',
+    );
+
+    expect(leaveOk, isTrue);
+  });
 }

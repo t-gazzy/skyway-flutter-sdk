@@ -82,4 +82,11 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
 
   @override
   Stream<Map<String, dynamic>> roomEvents() => _roomEventController.stream;
+
+  @override
+  Future<bool> leaveRoom({required String roomName, String roomType = 'p2p'}) =>
+      _invokeBool('leaveRoom', <String, dynamic>{
+        'roomName': roomName,
+        'type': roomType,
+      });
 }

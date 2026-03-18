@@ -56,6 +56,10 @@ class MockSkywayFlutterPlatform
   @override
   Stream<Map<String, dynamic>> roomEvents() =>
       const Stream<Map<String, dynamic>>.empty();
+
+  @override
+  Future<bool> leaveRoom({required String roomName, String roomType = 'p2p'}) =>
+      Future.value(true);
 }
 
 void main() {

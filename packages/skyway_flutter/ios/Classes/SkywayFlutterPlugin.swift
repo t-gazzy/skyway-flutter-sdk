@@ -73,6 +73,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
 
   private var methodChannel: FlutterMethodChannel?
   private var roomDelegates: [String: RoomEventDelegate] = [:]
+  private var lastJoinedMember: LocalRoomMember?
+  private var lastJoinedRoom: Room?
 
   private func args(_ call: FlutterMethodCall) -> [String: Any]? {
     call.arguments as? [String: Any]
@@ -265,9 +267,28 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           }
 
           let member = try await room.join(with: memberOptions)
+          self.lastJoinedMember = member
+          self.lastJoinedRoom = room
           result(memberSnapshot(member, room: room))
         } catch {
           result(FlutterError(code: "JOIN_ROOM_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
+    case "leaveRoom":
+      guard let member = lastJoinedMember, let room = lastJoinedRoom else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+
+      Task {
+        do {
+          try await room.leave(member)
+          lastJoinedMember = nil
+          lastJoinedRoom = nil
+          result(true)
+        } catch {
+          result(FlutterError(code: "LEAVE_ROOM_FAILED", message: error.localizedDescription, details: nil))
         }
       }
 
@@ -276,3 +297,4 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     }
   }
 }
+

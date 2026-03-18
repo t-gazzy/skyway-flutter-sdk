@@ -31,6 +31,7 @@ class SkywayFlutterPlugin :
     private lateinit var channel: MethodChannel
     private lateinit var applicationContext: Context
     private var observedRoom: Room? = null
+    private var lastJoinedMember: LocalRoomMember? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun runSetup(
@@ -283,7 +284,22 @@ class SkywayFlutterPlugin :
                         metadata = memberMetadata,
                     )
                     val member = room.join(memberInit) ?: throw Exception("Member is null")
+                    lastJoinedMember = member
                     memberSnapshot(member, room)
+                }
+            }
+
+            "leaveRoom" -> {
+                val member = lastJoinedMember
+                if (member == null) {
+                    result.error("INVALID_STATE", "Not joined to any room", null)
+                    return
+                }
+
+                runAsync("LEAVE_ROOM_FAILED", result) {
+                    member.leave()
+                    lastJoinedMember = null
+                    true
                 }
             }
 
