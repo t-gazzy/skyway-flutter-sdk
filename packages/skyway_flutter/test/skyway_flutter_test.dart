@@ -33,6 +33,25 @@ class MockSkywayFlutterPlatform
     'publicationCount': 0,
     'subscriptionCount': 0,
   });
+
+  @override
+  Future<Map<String, dynamic>> joinRoom({
+    required String roomName,
+    String roomType = 'p2p',
+    String? memberName,
+    String? memberMetadata,
+  }) => Future.value({
+    'id': 'mock-member-id',
+    'name': memberName,
+    'metadata': memberMetadata,
+    'side': 'local',
+    'state': 'joined',
+    'publicationCount': 0,
+    'subscriptionCount': 0,
+    'roomId': 'mock-room-id',
+    'roomName': roomName,
+    'roomType': roomType,
+  });
 }
 
 void main() {
@@ -95,5 +114,26 @@ void main() {
     expect(room['id'], isNotEmpty);
     expect(room['name'], 'sfu-room');
     expect(room['type'], 'sfu');
+  });
+
+  test('joinRoom', () async {
+    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final member = await skywayFlutterPlugin.joinRoom(
+      roomName: 'join-room',
+      roomType: 'p2p',
+      memberName: 'local-member',
+      memberMetadata: 'meta',
+    );
+
+    expect(member['id'], 'mock-member-id');
+    expect(member['name'], 'local-member');
+    expect(member['metadata'], 'meta');
+    expect(member['side'], 'local');
+    expect(member['state'], 'joined');
+    expect(member['roomName'], 'join-room');
+    expect(member['roomType'], 'p2p');
   });
 }

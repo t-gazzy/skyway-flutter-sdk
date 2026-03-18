@@ -44,4 +44,21 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
     );
     return result ?? {};
   }
+
+  @override
+  Future<Map<String, dynamic>> joinRoom({
+    required String roomName,
+    String roomType = 'p2p',
+    String? memberName,
+    String? memberMetadata,
+  }) async {
+    final result = await methodChannel
+        .invokeMapMethod<String, dynamic>('joinRoom', <String, dynamic>{
+          'roomName': roomName,
+          'type': roomType,
+          'memberName': memberName,
+          'memberMetadata': memberMetadata,
+        });
+    return result ?? {};
+  }
 }

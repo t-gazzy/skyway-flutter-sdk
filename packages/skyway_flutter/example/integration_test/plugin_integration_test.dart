@@ -14,6 +14,21 @@ import 'package:skyway_flutter/skyway_flutter.dart';
 const _appId = String.fromEnvironment('SKYWAY_APP_ID');
 const _secretKey = String.fromEnvironment('SKYWAY_SECRET_KEY');
 
+void _expectCredentialsProvided() {
+  expect(
+    _appId,
+    isNotEmpty,
+    reason:
+        'Run with --dart-define=SKYWAY_APP_ID=... and --dart-define=SKYWAY_SECRET_KEY=...',
+  );
+  expect(
+    _secretKey,
+    isNotEmpty,
+    reason:
+        'Run with --dart-define=SKYWAY_APP_ID=... and --dart-define=SKYWAY_SECRET_KEY=...',
+  );
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -24,6 +39,8 @@ void main() {
   });
 
   testWidgets('setupForDev test', (WidgetTester tester) async {
+    _expectCredentialsProvided();
+
     final SkywayFlutter plugin = SkywayFlutter();
     final bool ok = await plugin.setupForDev(
       appId: _appId,
@@ -33,6 +50,8 @@ void main() {
   });
 
   testWidgets('findOrCreateRoom test', (WidgetTester tester) async {
+    _expectCredentialsProvided();
+
     final SkywayFlutter plugin = SkywayFlutter();
 
     final bool setupOk = await plugin.setupForDev(
@@ -54,5 +73,34 @@ void main() {
     expect(room['memberCount'], isA<int>());
     expect(room['publicationCount'], isA<int>());
     expect(room['subscriptionCount'], isA<int>());
+  });
+
+  testWidgets('joinRoom test', (WidgetTester tester) async {
+    _expectCredentialsProvided();
+
+    final SkywayFlutter plugin = SkywayFlutter();
+
+    final bool setupOk = await plugin.setupForDev(
+      appId: _appId,
+      secretKey: _secretKey,
+    );
+    expect(setupOk, isTrue);
+
+    final roomName = 'join-room-${DateTime.now().millisecondsSinceEpoch}';
+    final member = await plugin.joinRoom(
+      roomName: roomName,
+      roomType: 'p2p',
+      memberName: 'integration-member',
+      memberMetadata: 'integration-meta',
+    );
+
+    expect(member['id'], isNotNull);
+    expect((member['id'] as String).isNotEmpty, isTrue);
+    expect(member['roomName'], roomName);
+    expect(member['roomType'], isNotNull);
+    expect(member['side'], isNotNull);
+    expect(member['state'], isNotNull);
+    expect(member['publicationCount'], isA<int>());
+    expect(member['subscriptionCount'], isA<int>());
   });
 }

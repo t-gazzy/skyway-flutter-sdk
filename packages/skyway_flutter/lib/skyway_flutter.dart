@@ -21,4 +21,16 @@ class SkywayFlutter {
     name: name,
     roomType: roomType,
   );
+
+  Future<Map<String, dynamic>> joinRoom({
+    required String roomName,
+    String roomType = 'p2p',
+    String? memberName,
+    String? memberMetadata,
+  }) => SkywayFlutterPlatform.instance.joinRoom(
+    roomName: roomName,
+    roomType: roomType,
+    memberName: memberName,
+    memberMetadata: memberMetadata,
+  );
 }

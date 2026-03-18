@@ -49,6 +49,21 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     ]
   }
 
+  private func memberSnapshot(_ member: LocalRoomMember, room: Room) -> [String: Any] {
+    [
+      "id": member.id,
+      "name": nullable(member.name),
+      "metadata": nullable(member.metadata),
+      "side": "\(member.side)",
+      "state": "\(member.state)",
+      "publicationCount": member.publications.count,
+      "subscriptionCount": member.subscriptions.count,
+      "roomId": room.id,
+      "roomName": nullable(room.name),
+      "roomType": "\(room.type)",
+    ]
+  }
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "skyway_flutter", binaryMessenger: registrar.messenger())
     let instance = SkywayFlutterPlugin()
@@ -116,6 +131,47 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           result(roomSnapshot(room))
         } catch {
           result(FlutterError(code: "FIND_OR_CREATE_ROOM_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
+    case "joinRoom":
+      guard
+        let args = args(call),
+        let roomName = nonEmptyString(args, "roomName")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "roomName is required", details: nil))
+        return
+      }
+
+      let roomType = (args["type"] as? String) ?? "p2p"
+      let memberName = args["memberName"] as? String
+      let memberMetadata = args["memberMetadata"] as? String
+
+      Task {
+        do {
+          let roomOptions = Room.InitOptions()
+          roomOptions.name = roomName
+
+          let room: Room
+          switch roomType {
+          case "sfu":
+            room = try await SFURoom.findOrCreate(with: roomOptions)
+          default:
+            room = try await P2PRoom.findOrCreate(with: roomOptions)
+          }
+
+          let memberOptions = Room.MemberInitOptions()
+          if let memberName, !memberName.isEmpty {
+            memberOptions.name = memberName
+          }
+          if let memberMetadata, !memberMetadata.isEmpty {
+            memberOptions.metadata = memberMetadata
+          }
+
+          let member = try await room.join(with: memberOptions)
+          result(memberSnapshot(member, room: room))
+        } catch {
+          result(FlutterError(code: "JOIN_ROOM_FAILED", message: error.localizedDescription, details: nil))
         }
       }
 

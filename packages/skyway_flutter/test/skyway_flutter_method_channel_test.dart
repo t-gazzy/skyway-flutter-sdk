@@ -35,6 +35,20 @@ void main() {
                 'publicationCount': 2,
                 'subscriptionCount': 3,
               };
+            case 'joinRoom':
+              final args = methodCall.arguments as Map;
+              return <String, dynamic>{
+                'id': 'channel-member-id',
+                'name': args['memberName'] as String?,
+                'metadata': args['memberMetadata'] as String?,
+                'side': 'local',
+                'state': 'joined',
+                'publicationCount': 0,
+                'subscriptionCount': 0,
+                'roomId': 'channel-room-id',
+                'roomName': args['roomName'] as String,
+                'roomType': args['type'] as String,
+              };
             default:
               return false;
           }
@@ -66,5 +80,20 @@ void main() {
     expect(room['memberCount'], 1);
     expect(room['publicationCount'], 2);
     expect(room['subscriptionCount'], 3);
+  });
+
+  test('joinRoom', () async {
+    final member = await platform.joinRoom(
+      roomName: 'room-a',
+      memberName: 'local-member',
+      memberMetadata: 'meta',
+    );
+    expect(member['id'], 'channel-member-id');
+    expect(member['name'], 'local-member');
+    expect(member['metadata'], 'meta');
+    expect(member['side'], 'local');
+    expect(member['state'], 'joined');
+    expect(member['roomName'], 'room-a');
+    expect(member['roomType'], 'p2p');
   });
 }

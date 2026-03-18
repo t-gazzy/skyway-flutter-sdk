@@ -41,4 +41,13 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
   }) {
     throw UnimplementedError('findOrCreateRoom() has not been implemented.');
   }
+
+  Future<Map<String, dynamic>> joinRoom({
+    required String roomName,
+    String roomType = 'p2p',
+    String? memberName,
+    String? memberMetadata,
+  }) {
+    throw UnimplementedError('joinRoom() has not been implemented.');
+  }
 }
