@@ -45,4 +45,10 @@ class SkywayFlutter {
 
   Future<Map<String, dynamic>> publishAudio() =>
       SkywayFlutterPlatform.instance.publishAudio();
+
+  Future<Map<String, dynamic>> subscribePublication({
+    required String publicationId,
+  }) => SkywayFlutterPlatform.instance.subscribePublication(
+    publicationId: publicationId,
+  );
 }

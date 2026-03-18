@@ -342,6 +342,30 @@ class SkywayFlutterPlugin :
                 }
             }
 
+            "subscribePublication" -> {
+                val publicationId = call.argument<String>("publicationId")
+                val member = lastJoinedMember
+                val room = observedRoom
+                if (publicationId.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "publicationId is required", null)
+                    return
+                }
+                if (member == null || room == null) {
+                    result.error("INVALID_STATE", "Not joined to any room", null)
+                    return
+                }
+
+                runAsync("SUBSCRIBE_PUBLICATION_FAILED", result) {
+                    val publication = room.publications.firstOrNull { it.id == publicationId }
+                        ?: throw Exception("Publication not found: $publicationId")
+
+                    val subscription = member.subscribe(publication)
+                        ?: throw Exception("Subscription is null")
+
+                    subscriptionSnapshot(subscription)
+                }
+            }
+
             else -> {
                 result.notImplemented()
             }

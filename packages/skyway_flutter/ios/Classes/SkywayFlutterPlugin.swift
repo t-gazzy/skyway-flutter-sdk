@@ -140,6 +140,15 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     ]
   }
 
+  private func subscriptionSnapshot(_ subscription: RoomSubscription) -> [String: Any] {
+    [
+      "id": subscription.id,
+      "state": "\(subscription.state)",
+      "publicationId": subscription.publication.id,
+      "subscriberId": nullable(subscription.subscriber?.id),
+    ]
+  }
+
   private func emitRoomEvent(_ event: String, room: Room, data: [String: Any] = [:]) {
     methodChannel?.invokeMethod("onRoomEvent", arguments: [
       "event": event,
@@ -318,6 +327,34 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           ])
         } catch {
           result(FlutterError(code: "PUBLISH_AUDIO_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
+    case "subscribePublication":
+      guard
+        let args = args(call),
+        let publicationId = nonEmptyString(args, "publicationId")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "publicationId is required", details: nil))
+        return
+      }
+
+      guard let member = lastJoinedMember, let room = lastJoinedRoom else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+
+      Task {
+        do {
+          guard let publication = room.publications.first(where: { $0.id == publicationId }) else {
+            result(FlutterError(code: "PUBLICATION_NOT_FOUND", message: "Publication not found: \(publicationId)", details: nil))
+            return
+          }
+
+          let subscription = try await member.subscribe(publication)
+          result(subscriptionSnapshot(subscription))
+        } catch {
+          result(FlutterError(code: "SUBSCRIBE_PUBLICATION_FAILED", message: error.localizedDescription, details: nil))
         }
       }
 
