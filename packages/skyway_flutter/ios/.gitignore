@@ -32,6 +32,8 @@ xcuserdata
 *sync/
 Icon?
 .tags*
+.build/
+.swiftpm/
 
 /Flutter/Generated.xcconfig
 /Flutter/ephemeral/

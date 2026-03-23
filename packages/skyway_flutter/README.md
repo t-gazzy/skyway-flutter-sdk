@@ -30,6 +30,15 @@ Future<void> initSkyWay(String jwtToken) async {
 }
 ```
 
+## Example apps
+
+- `example/`
+	- Integration-test oriented app.
+	- Use this when running `integration_test/plugin_integration_test.dart`.
+- `sample_app/`
+	- Manual sample app for interactive checks.
+	- Use this when you want to run and verify behavior by hand.
+
 ## Platform notes
 
 - Android:
@@ -38,7 +47,8 @@ Future<void> initSkyWay(String jwtToken) async {
 		so the official dependency method is used.
 
 - iOS:
-	- This plugin vendors `SkyWayRoom.xcframework` from:
-		`https://github.com/skyway/ios-sdk/releases/download/3.3.0/SkyWayRoom.xcframework.zip`
+	- Preferred path: Swift Package Manager via `https://github.com/skyway/ios-sdk.git`.
+	- `SkyWayRoom` is resolved from SPM, so `WebRTC` is pulled transitively by the upstream package.
+	- CocoaPods fallback is still kept for non-SPM Flutter projects by vendoring `SkyWayRoom.xcframework`.
 	- Minimum iOS version is `14.0`.
 

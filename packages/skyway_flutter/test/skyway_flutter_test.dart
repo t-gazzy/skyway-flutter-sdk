@@ -80,6 +80,7 @@ class MockSkywayFlutterPlatform
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final SkywayFlutterPlatform initialPlatform = SkywayFlutterPlatform.instance;
 
   test('$MethodChannelSkywayFlutter is the default instance', () {

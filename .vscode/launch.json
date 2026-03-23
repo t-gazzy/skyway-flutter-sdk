@@ -2,21 +2,32 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Flutter",
-            "request": "launch",
-            "type": "dart"
-        },
-        {
-            "name": "Flutter (Profile)",
+            "name": "SkyWay Sample App",
             "request": "launch",
             "type": "dart",
+            "cwd": "packages/skyway_flutter/sample_app",
+            "program": "packages/skyway_flutter/sample_app/lib/main.dart"
+        },
+        {
+            "name": "SkyWay Sample App (Profile)",
+            "request": "launch",
+            "type": "dart",
+            "cwd": "packages/skyway_flutter/sample_app",
+            "program": "packages/skyway_flutter/sample_app/lib/main.dart",
             "flutterMode": "profile"
         },
         {
-            "name": "Flutter (Release)",
+            "name": "SkyWay Sample App (Release)",
             "request": "launch",
             "type": "dart",
+            "cwd": "packages/skyway_flutter/sample_app",
+            "program": "packages/skyway_flutter/sample_app/lib/main.dart",
             "flutterMode": "release"
+        },
+        {
+            "name": "Workspace Root App",
+            "request": "launch",
+            "type": "dart"
         }
     ]
 }
