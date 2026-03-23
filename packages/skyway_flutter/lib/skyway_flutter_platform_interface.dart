@@ -63,6 +63,10 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
     throw UnimplementedError('publishAudio() has not been implemented.');
   }
 
+  Future<Map<String, dynamic>> publishVideo() {
+    throw UnimplementedError('publishVideo() has not been implemented.');
+  }
+
   Future<Map<String, dynamic>> subscribePublication({
     required String publicationId,
   }) {

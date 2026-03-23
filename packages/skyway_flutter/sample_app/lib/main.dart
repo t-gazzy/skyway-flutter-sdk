@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:skyway_flutter/skyway_flutter.dart';
@@ -235,9 +236,12 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  Map<String, dynamic>? _myPublication;
-  bool _isPublishing = false;
+  Map<String, dynamic>? _myAudioPublication;
+  Map<String, dynamic>? _myVideoPublication;
+  bool _isPublishingAudio = false;
+  bool _isPublishingVideo = false;
   bool _isSyncingPublications = false;
+  final Set<String> _myPublicationIds = {};
 
   // publicationId -> subscriptionInfo
   final Map<String, Map<String, dynamic>> _subscriptions = {};
@@ -275,18 +279,17 @@ class _RoomScreenState extends State<RoomScreen> {
       final publicationId =
           (payload['publicationId'] ?? payload['id'])?.toString() ?? '';
       final publisherId = payload['publisherId']?.toString() ?? '';
+      final publicationType = payload['type']?.toString();
       if (publicationId.isEmpty) return;
 
       // 自分のPublicationは無視する
       if (publisherId == _myMemberId) return;
-      if (_myPublication != null &&
-          publicationId == _myPublication!['publicationId']?.toString())
-        return;
+      if (_myPublicationIds.contains(publicationId)) return;
 
       // 重複subscribeを防ぐ
       if (_subscriptions.containsKey(publicationId)) return;
 
-      await _subscribe(publicationId);
+      await _subscribe(publicationId, publicationType: publicationType);
       await _syncPublications();
     });
   }
@@ -301,10 +304,12 @@ class _RoomScreenState extends State<RoomScreen> {
       for (final publication in publications) {
         final publicationId = publication['publicationId']?.toString() ?? '';
         final publisherId = publication['publisherId']?.toString() ?? '';
+        final publicationType = publication['type']?.toString();
         if (publicationId.isEmpty) continue;
         if (publisherId == _myMemberId) continue;
+        if (_myPublicationIds.contains(publicationId)) continue;
         if (_subscriptions.containsKey(publicationId)) continue;
-        await _subscribe(publicationId);
+        await _subscribe(publicationId, publicationType: publicationType);
       }
     } catch (_) {
     } finally {
@@ -312,13 +317,21 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Future<void> _subscribe(String publicationId) async {
+  Future<void> _subscribe(
+    String publicationId, {
+    String? publicationType,
+  }) async {
     try {
       final sub = await widget.plugin.subscribePublication(
         publicationId: publicationId,
       );
       if (!mounted) return;
-      setState(() => _subscriptions[publicationId] = sub);
+      setState(() {
+        _subscriptions[publicationId] = {
+          ...sub,
+          if (publicationType != null) 'type': publicationType,
+        };
+      });
     } on PlatformException catch (e) {
       _showToast('Subscribe 失敗: ${e.message ?? e.code}');
     } catch (e) {
@@ -327,17 +340,44 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _publishAudio() async {
-    setState(() => _isPublishing = true);
+    setState(() => _isPublishingAudio = true);
     try {
       final pub = await widget.plugin.publishAudio();
       if (!mounted) return;
-      setState(() => _myPublication = pub);
+      setState(() {
+        _myAudioPublication = pub;
+        final publicationId = pub['publicationId']?.toString();
+        if (publicationId != null && publicationId.isNotEmpty) {
+          _myPublicationIds.add(publicationId);
+        }
+      });
     } on PlatformException catch (e) {
       _showToast('Publish 失敗: ${e.message ?? e.code}');
     } catch (e) {
       _showToast('Publish 失敗: $e');
     } finally {
-      if (mounted) setState(() => _isPublishing = false);
+      if (mounted) setState(() => _isPublishingAudio = false);
+    }
+  }
+
+  Future<void> _publishVideo() async {
+    setState(() => _isPublishingVideo = true);
+    try {
+      final pub = await widget.plugin.publishVideo();
+      if (!mounted) return;
+      setState(() {
+        _myVideoPublication = pub;
+        final publicationId = pub['publicationId']?.toString();
+        if (publicationId != null && publicationId.isNotEmpty) {
+          _myPublicationIds.add(publicationId);
+        }
+      });
+    } on PlatformException catch (e) {
+      _showToast('Publish 失敗: ${e.message ?? e.code}');
+    } catch (e) {
+      _showToast('Publish 失敗: $e');
+    } finally {
+      if (mounted) setState(() => _isPublishingVideo = false);
     }
   }
 
@@ -346,6 +386,21 @@ class _RoomScreenState extends State<RoomScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
     );
+  }
+
+  Widget _buildRemoteVideoView() {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+        return const AndroidView(viewType: 'skyway_flutter/remote_video_view');
+      case TargetPlatform.iOS:
+        return const UiKitView(viewType: 'skyway_flutter/remote_video_view');
+      default:
+        return const Center(
+          child: Text(
+            'Remote video renderer is supported on iOS/Android only.',
+          ),
+        );
+    }
   }
 
   @override
@@ -374,25 +429,72 @@ class _RoomScreenState extends State<RoomScreen> {
             _InfoRow('Member ID', _myMemberId),
             _InfoRow(
               'Audio',
-              _myPublication != null
-                  ? 'Publishing (${_myPublication!['publicationId'] ?? '-'})'
+              _myAudioPublication != null
+                  ? 'Publishing (${_myAudioPublication!['publicationId'] ?? '-'})'
+                  : '未配信',
+            ),
+            _InfoRow(
+              'Video',
+              _myVideoPublication != null
+                  ? 'Publishing (${_myVideoPublication!['publicationId'] ?? '-'})'
                   : '未配信',
             ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: (_myPublication == null && !_isPublishing)
-                  ? _publishAudio
-                  : null,
-              icon: _isPublishing
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.mic),
-              label: Text(_myPublication != null ? 'Audio 配信中' : 'Audio'),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed:
+                        (_myAudioPublication == null && !_isPublishingAudio)
+                        ? _publishAudio
+                        : null,
+                    icon: _isPublishingAudio
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.mic),
+                    label: Text(
+                      _myAudioPublication != null ? 'Audio 配信中' : 'Audio',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed:
+                        (_myVideoPublication == null && !_isPublishingVideo)
+                        ? _publishVideo
+                        : null,
+                    icon: _isPublishingVideo
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.videocam),
+                    label: Text(
+                      _myVideoPublication != null ? 'Video 配信中' : 'Video',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _SectionHeader('Remote Video'),
+            Container(
+              height: 220,
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: _buildRemoteVideoView(),
             ),
             const SizedBox(height: 24),
             _SectionHeader('受信中の Publication (${_subscriptions.length})'),
@@ -404,7 +506,7 @@ class _RoomScreenState extends State<RoomScreen> {
             else
               ..._subscriptions.entries.map(
                 (e) => _InfoRow(
-                  'sub',
+                  e.value['type']?.toString() ?? 'sub',
                   '${e.key.substring(0, 8)}... (${e.value['state'] ?? '-'})',
                 ),
               ),

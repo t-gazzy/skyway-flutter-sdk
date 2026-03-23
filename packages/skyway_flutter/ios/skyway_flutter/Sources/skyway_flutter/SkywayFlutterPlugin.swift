@@ -1,8 +1,44 @@
 import Flutter
 import SkyWayRoom
+import AVFoundation
 import UIKit
 
 public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
+  private final class RemoteVideoPlatformViewFactory: NSObject, FlutterPlatformViewFactory {
+    private let onCreateView: (VideoView) -> Void
+
+    init(onCreateView: @escaping (VideoView) -> Void) {
+      self.onCreateView = onCreateView
+      super.init()
+    }
+
+    func create(
+      withFrame frame: CGRect,
+      viewIdentifier viewId: Int64,
+      arguments args: Any?
+    ) -> FlutterPlatformView {
+      RemoteVideoPlatformView(frame: frame, onCreateView: onCreateView)
+    }
+
+    func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
+      FlutterStandardMessageCodec.sharedInstance()
+    }
+  }
+
+  private final class RemoteVideoPlatformView: NSObject, FlutterPlatformView {
+    private let videoView: VideoView
+
+    init(frame: CGRect, onCreateView: @escaping (VideoView) -> Void) {
+      self.videoView = VideoView(frame: frame)
+      super.init()
+      onCreateView(videoView)
+    }
+
+    func view() -> UIView {
+      videoView
+    }
+  }
+
   private final class RoomEventDelegate: NSObject, RoomDelegate {
     private let emit: (_ event: String, _ room: Room, _ data: [String: Any]) -> Void
 
@@ -82,6 +118,29 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   private var audioSource: AudioSource?
   private var audioStream: LocalAudioStream?
   private var audioPublication: RoomPublication?
+  private var videoSource: CameraVideoSource?
+  private var videoStream: LocalVideoStream?
+  private var videoPublication: RoomPublication?
+  private weak var remoteVideoView: VideoView?
+  private var lastRemoteVideoStream: RemoteVideoStream?
+
+  private func startCameraCapture(source: CameraVideoSource, device: AVCaptureDevice) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      source.startCapturing(with: device, options: nil) { error in
+        if let error {
+          continuation.resume(throwing: error)
+        } else {
+          continuation.resume(returning: ())
+        }
+      }
+    }
+  }
+
+  private func attachRemoteVideoIfAvailable(_ stream: RemoteVideoStream) {
+    lastRemoteVideoStream = stream
+    guard let remoteVideoView else { return }
+    stream.attach(remoteVideoView)
+  }
 
   private func args(_ call: FlutterMethodCall) -> [String: Any]? {
     call.arguments as? [String: Any]
@@ -202,6 +261,15 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     let instance = SkywayFlutterPlugin()
     instance.methodChannel = channel
     registrar.addMethodCallDelegate(instance, channel: channel)
+    registrar.register(
+      RemoteVideoPlatformViewFactory { view in
+        instance.remoteVideoView = view
+        if let lastRemoteVideoStream = instance.lastRemoteVideoStream {
+          lastRemoteVideoStream.attach(view)
+        }
+      },
+      withId: "skyway_flutter/remote_video_view"
+    )
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -329,6 +397,17 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           lastJoinedMember = nil
           lastJoinedRoom = nil
           knownPublicationIdsByRoom[room.id] = nil
+          videoSource?.stopCapturing()
+          if let lastRemoteVideoStream, let remoteVideoView {
+            lastRemoteVideoStream.detach(remoteVideoView)
+          }
+          lastRemoteVideoStream = nil
+          audioSource = nil
+          audioStream = nil
+          audioPublication = nil
+          videoSource = nil
+          videoStream = nil
+          videoPublication = nil
           result(true)
         } catch {
           result(FlutterError(code: "LEAVE_ROOM_FAILED", message: error.localizedDescription, details: nil))
@@ -361,6 +440,42 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         }
       }
 
+    case "publishVideo":
+      guard let member = lastJoinedMember else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+
+      Task {
+        do {
+          let cameraSource = CameraVideoSource.shared()
+          let cameras = CameraVideoSource.supportedCameras()
+          let device = cameras.first(where: { $0.position == .front })
+            ?? cameras.first
+
+          guard let device else {
+            result(FlutterError(code: "CAMERA_NOT_FOUND", message: "No supported camera device", details: nil))
+            return
+          }
+
+          try await startCameraCapture(source: cameraSource, device: device)
+          let stream = cameraSource.createStream()
+          let publication = try await member.publish(stream, options: nil)
+
+          self.videoSource = cameraSource
+          self.videoStream = stream
+          self.videoPublication = publication
+
+          result([
+            "publicationId": publication.id,
+            "state": "\(publication.state)",
+            "type": "\(publication.type)",
+          ])
+        } catch {
+          result(FlutterError(code: "PUBLISH_VIDEO_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
     case "subscribePublication":
       guard
         let args = args(call),
@@ -383,6 +498,9 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           }
 
           let subscription = try await member.subscribe(publicationId: publication.id, options: nil)
+          if let remoteVideoStream = subscription.stream as? RemoteVideoStream {
+            attachRemoteVideoIfAvailable(remoteVideoStream)
+          }
           result(subscriptionSnapshot(subscription))
         } catch {
           result(FlutterError(code: "SUBSCRIBE_PUBLICATION_FAILED", message: error.localizedDescription, details: nil))

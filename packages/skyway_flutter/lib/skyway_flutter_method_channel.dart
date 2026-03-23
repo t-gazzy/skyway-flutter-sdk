@@ -99,6 +99,14 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   }
 
   @override
+  Future<Map<String, dynamic>> publishVideo() async {
+    final result = await methodChannel.invokeMapMethod<String, dynamic>(
+      'publishVideo',
+    );
+    return result ?? {};
+  }
+
+  @override
   Future<Map<String, dynamic>> subscribePublication({
     required String publicationId,
   }) async {

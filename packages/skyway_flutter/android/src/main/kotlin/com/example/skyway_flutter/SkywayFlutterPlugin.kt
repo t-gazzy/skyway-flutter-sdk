@@ -3,8 +3,11 @@ package com.example.skyway_flutter
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import com.ntt.skyway.core.SkyWayContext
 import com.ntt.skyway.core.content.local.LocalStream
+import com.ntt.skyway.core.content.sink.SurfaceViewRenderer
+import com.ntt.skyway.core.content.local.source.CameraSource
 import com.ntt.skyway.room.Room
 import com.ntt.skyway.room.RoomPublication
 import com.ntt.skyway.room.RoomSubscription
@@ -20,11 +23,42 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
+import io.flutter.plugin.common.StandardMessageCodec
+import io.flutter.plugin.platform.PlatformView
+import io.flutter.plugin.platform.PlatformViewFactory
 
 /** SkywayFlutterPlugin */
 class SkywayFlutterPlugin :
     FlutterPlugin,
     MethodCallHandler {
+    private class RemoteVideoPlatformView(
+        context: Context,
+        onCreate: (SurfaceViewRenderer) -> Unit,
+    ) : PlatformView {
+        private val renderer = SurfaceViewRenderer(context)
+
+        init {
+            renderer.setup()
+            onCreate(renderer)
+        }
+
+        override fun getView(): View = renderer
+
+        override fun dispose() {
+            runCatching {
+                renderer.release()
+            }
+        }
+    }
+
+    private class RemoteVideoPlatformViewFactory(
+        private val onCreate: (SurfaceViewRenderer) -> Unit,
+    ) : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+        override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
+            return RemoteVideoPlatformView(context, onCreate)
+        }
+    }
+
     // The MethodChannel that will the communication between Flutter and native Android
     //
     // This local reference serves to register the plugin with the Flutter Engine and unregister it
@@ -36,8 +70,29 @@ class SkywayFlutterPlugin :
     private var audioSource: Any? = null
     private var audioStream: Any? = null
     private var audioPublication: RoomPublication? = null
+    private var videoStream: LocalStream? = null
+    private var videoPublication: RoomPublication? = null
+    private var remoteVideoRenderer: SurfaceViewRenderer? = null
     private val knownPublicationIds = mutableSetOf<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun attachRemoteVideoIfPossible(subscription: RoomSubscription) {
+        val renderer = remoteVideoRenderer ?: return
+        try {
+            val stream = subscription.javaClass.getMethod("getStream").invoke(subscription) ?: return
+            val contentType = stream.javaClass.getMethod("getContentType").invoke(stream)
+                ?.toString()
+                ?.lowercase() ?: return
+            if (!contentType.contains("video")) return
+
+            val addRendererMethod = stream.javaClass.methods.firstOrNull {
+                it.name == "addRenderer" && it.parameterTypes.size == 1
+            } ?: return
+            addRendererMethod.invoke(stream, renderer)
+        } catch (_: Exception) {
+            // Remote stream or renderer may be unavailable depending on timing.
+        }
+    }
 
     private fun runSetup(
         errorCode: String,
@@ -237,6 +292,12 @@ class SkywayFlutterPlugin :
         applicationContext = flutterPluginBinding.applicationContext
         channel = MethodChannel(flutterPluginBinding.binaryMessenger, "skyway_flutter")
         channel.setMethodCallHandler(this)
+        flutterPluginBinding.platformViewRegistry.registerViewFactory(
+            "skyway_flutter/remote_video_view",
+            RemoteVideoPlatformViewFactory { renderer ->
+                remoteVideoRenderer = renderer
+            },
+        )
     }
 
     override fun onMethodCall(
@@ -332,6 +393,8 @@ class SkywayFlutterPlugin :
                     lastJoinedMember = null
                     observedRoom = null
                     knownPublicationIds.clear()
+                    videoStream = null
+                    videoPublication = null
                     true
                 }
             }
@@ -371,6 +434,35 @@ class SkywayFlutterPlugin :
                 }
             }
 
+            "publishVideo" -> {
+                val member = lastJoinedMember
+                if (member == null) {
+                    result.error("INVALID_STATE", "Not joined to any room", null)
+                    return
+                }
+
+                runAsync("PUBLISH_VIDEO_FAILED", result) {
+                    val device = CameraSource.getFrontCameras(applicationContext).firstOrNull()
+                        ?: throw Exception("No front camera available")
+
+                    val options = CameraSource.CapturingOptions(640, 640)
+                    CameraSource.startCapturing(applicationContext, device, options)
+
+                    val stream = CameraSource.createStream()
+                    val publication = member.publish(stream)
+                        ?: throw Exception("Publication is null")
+
+                    this.videoStream = stream
+                    this.videoPublication = publication
+
+                    mapOf(
+                        "publicationId" to publication.id,
+                        "state" to publication.state.name.lowercase(),
+                        "type" to publication.type.name.lowercase(),
+                    )
+                }
+            }
+
             "subscribePublication" -> {
                 val publicationId = call.argument<String>("publicationId")
                 val member = lastJoinedMember
@@ -390,6 +482,8 @@ class SkywayFlutterPlugin :
 
                     val subscription = member.subscribe(publication)
                         ?: throw Exception("Subscription is null")
+
+                    attachRemoteVideoIfPossible(subscription)
 
                     subscriptionSnapshot(subscription)
                 }
@@ -427,6 +521,9 @@ class SkywayFlutterPlugin :
         audioSource = null
         audioStream = null
         audioPublication = null
+        videoStream = null
+        videoPublication = null
+        remoteVideoRenderer = null
         channel.setMethodCallHandler(null)
     }
 }

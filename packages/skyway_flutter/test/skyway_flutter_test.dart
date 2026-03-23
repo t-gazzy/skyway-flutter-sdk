@@ -69,6 +69,13 @@ class MockSkywayFlutterPlatform
   });
 
   @override
+  Future<Map<String, dynamic>> publishVideo() => Future.value({
+    'publicationId': 'mock-video-publication-id',
+    'state': 'enabled',
+    'type': 'video',
+  });
+
+  @override
   Future<Map<String, dynamic>> subscribePublication({
     required String publicationId,
   }) => Future.value({
@@ -195,6 +202,16 @@ void main() {
     expect(subscription['state'], 'subscribed');
     expect(subscription['publicationId'], 'mock-publication-id');
     expect(subscription['subscriberId'], 'mock-member-id');
+  });
+
+  test('publishVideo', () async {
+    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final publication = await skywayFlutterPlugin.publishVideo();
+    expect(publication['publicationId'], 'mock-video-publication-id');
+    expect(publication['type'], 'video');
   });
 
   test('listPublications', () async {
