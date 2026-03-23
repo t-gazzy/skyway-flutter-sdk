@@ -35,36 +35,39 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _plugin = SkywayFlutter();
-  static const _appId = String.fromEnvironment('SKYWAY_APP_ID');
-  static const _secretKey = String.fromEnvironment('SKYWAY_SECRET_KEY');
+  static const _defaultAppId = String.fromEnvironment('SKYWAY_APP_ID');
+  static const _defaultSecretKey = String.fromEnvironment('SKYWAY_SECRET_KEY');
 
+  final _appIdController = TextEditingController(text: _defaultAppId);
+  final _secretKeyController = TextEditingController(text: _defaultSecretKey);
   final _roomIdController = TextEditingController();
   bool _isSetupDone = false;
   bool _isJoining = false;
-  String _setupStatus = '初期化中...';
+  String _setupStatus = 'App ID / Secret Key を入力してください';
 
   @override
   void initState() {
     super.initState();
-    _setupForDev();
   }
 
   @override
   void dispose() {
+    _appIdController.dispose();
+    _secretKeyController.dispose();
     _roomIdController.dispose();
     super.dispose();
   }
 
   Future<void> _setupForDev() async {
+    final appId = _appIdController.text.trim();
+    final secretKey = _secretKeyController.text.trim();
+
     try {
-      if (_appId.isEmpty || _secretKey.isEmpty) {
-        _applySetupResult('SKYWAY_APP_ID / SKYWAY_SECRET_KEY が未設定', false);
+      if (appId.isEmpty || secretKey.isEmpty) {
+        _applySetupResult('App ID / Secret Key を入力してください', false);
         return;
       }
-      final ok = await _plugin.setupForDev(
-        appId: _appId,
-        secretKey: _secretKey,
-      );
+      final ok = await _plugin.setupForDev(appId: appId, secretKey: secretKey);
       _applySetupResult(ok ? 'SkyWay 初期化完了' : 'SkyWay 初期化失敗', ok);
     } on PlatformException catch (e) {
       _applySetupResult('初期化エラー: ${e.message}', false);
@@ -82,22 +85,32 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _joinRoom() async {
-    final roomId = _roomIdController.text.trim();
-    if (roomId.isEmpty) {
-      _showToast('Room ID を入力してください');
+    final roomName = _roomIdController.text.trim();
+    if (roomName.isEmpty) {
+      _showToast('Room Name を入力してください');
       return;
     }
 
     setState(() => _isJoining = true);
     try {
-      await _plugin.findOrCreateRoom(name: roomId);
-      final memberInfo = await _plugin.joinRoom(roomName: roomId);
+      if (!_isSetupDone) {
+        await _setupForDev();
+      }
+      if (!_isSetupDone) {
+        _showToast('setupForDev に失敗しました');
+        return;
+      }
+
+      final roomInfo = await _plugin.findOrCreateRoom(name: roomName);
+      final roomId = roomInfo['id']?.toString() ?? '';
+      final memberInfo = await _plugin.joinRoom(roomName: roomName);
       if (!mounted) return;
       await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => RoomScreen(
             roomId: roomId,
+            roomName: roomName,
             memberInfo: memberInfo,
             plugin: _plugin,
           ),
@@ -121,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canJoin = _isSetupDone && !_isJoining;
+    final canJoin = !_isJoining;
     return Scaffold(
       appBar: AppBar(title: const Text('SkyWay Sample App')),
       body: Padding(
@@ -130,12 +143,12 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Room ID を入力',
+              'App ID / Secret Key / Room Name を入力',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 8),
             Text(
-              '起動直後のホーム画面です。Room ID を入力して Join します。',
+              '入力した App ID / Secret Key で setupForDev を実行し、Room Name で Join します。',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 24),
@@ -147,11 +160,34 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 24),
             TextField(
+              controller: _appIdController,
+              enabled: canJoin,
+              decoration: const InputDecoration(
+                labelText: 'App ID',
+                hintText: 'Enter App ID',
+                border: OutlineInputBorder(),
+              ),
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _secretKeyController,
+              enabled: canJoin,
+              decoration: const InputDecoration(
+                labelText: 'Secret Key',
+                hintText: 'Enter Secret Key',
+                border: OutlineInputBorder(),
+              ),
+              obscureText: true,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 12),
+            TextField(
               controller: _roomIdController,
               enabled: canJoin,
               decoration: const InputDecoration(
-                labelText: 'Room ID',
-                hintText: 'Enter room ID',
+                labelText: 'Room Name',
+                hintText: 'Enter room name',
                 border: OutlineInputBorder(),
               ),
               onSubmitted: (_) => _joinRoom(),
@@ -184,11 +220,13 @@ class RoomScreen extends StatefulWidget {
   const RoomScreen({
     super.key,
     required this.roomId,
+    required this.roomName,
     required this.memberInfo,
     required this.plugin,
   });
 
   final String roomId;
+  final String roomName;
   final Map<String, dynamic> memberInfo;
   final SkywayFlutter plugin;
 
@@ -274,13 +312,26 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Room: ${widget.roomId}')),
+      appBar: AppBar(title: Text('Room: ${widget.roomName}')),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _SectionHeader('自分'),
+            _InfoRow('Room Name', widget.roomName),
+            _InfoRow(
+              'Room ID',
+              widget.roomId,
+              trailing: IconButton(
+                tooltip: 'Copy Room ID',
+                icon: const Icon(Icons.copy, size: 18),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: widget.roomId));
+                  _showToast('Room ID をコピーしました');
+                },
+              ),
+            ),
             _InfoRow('Member ID', _myMemberId),
             _InfoRow(
               'Audio',
@@ -344,10 +395,11 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
+  const _InfoRow(this.label, this.value, {this.trailing});
 
   final String label;
   final String value;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -357,6 +409,7 @@ class _InfoRow extends StatelessWidget {
         children: [
           Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
           Expanded(child: Text(value, overflow: TextOverflow.ellipsis)),
+          if (trailing != null) trailing!,
         ],
       ),
     );
