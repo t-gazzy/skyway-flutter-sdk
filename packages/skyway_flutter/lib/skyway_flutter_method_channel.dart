@@ -108,4 +108,16 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
     );
     return result ?? {};
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> listPublications() async {
+    final result = await methodChannel.invokeListMethod<dynamic>(
+      'listPublications',
+    );
+    if (result == null) return const [];
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
 }

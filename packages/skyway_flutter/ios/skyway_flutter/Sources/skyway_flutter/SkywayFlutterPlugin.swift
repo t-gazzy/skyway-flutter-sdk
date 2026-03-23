@@ -76,6 +76,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
 
   private var methodChannel: FlutterMethodChannel?
   private var roomDelegates: [String: RoomEventDelegate] = [:]
+  private var knownPublicationIdsByRoom: [String: Set<String>] = [:]
   private var lastJoinedMember: LocalRoomMember?
   private var lastJoinedRoom: Room?
   private var audioSource: AudioSource?
@@ -160,12 +161,36 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     ])
   }
 
-  private func observeRoom(_ room: Room) {
-    if roomDelegates[room.id] != nil {
-      return
+  private func emitPublicationDiffEventsIfNeeded(for room: Room) {
+    let currentIds = Set(room.publications.map { $0.id })
+    let knownIds = knownPublicationIdsByRoom[room.id] ?? Set<String>()
+
+    let addedIds = currentIds.subtracting(knownIds)
+    let removedIds = knownIds.subtracting(currentIds)
+
+    for publication in room.publications where addedIds.contains(publication.id) {
+      emitRoomEvent("roomDidPublishStream", room: room, data: [
+        "publicationId": publication.id,
+        "publisherId": publication.publisher?.id ?? "",
+      ])
     }
 
+    for publicationId in removedIds {
+      emitRoomEvent("roomDidUnpublishStream", room: room, data: [
+        "publicationId": publicationId,
+      ])
+    }
+
+    knownPublicationIdsByRoom[room.id] = currentIds
+  }
+
+  private func observeRoom(_ room: Room) {
+    knownPublicationIdsByRoom[room.id] = Set(room.publications.map { $0.id })
+
     let delegate = RoomEventDelegate { [weak self] event, eventRoom, data in
+      if event == "roomPublicationListDidChange" {
+        self?.emitPublicationDiffEventsIfNeeded(for: eventRoom)
+      }
       self?.emitRoomEvent(event, room: eventRoom, data: data)
     }
     roomDelegates[room.id] = delegate
@@ -299,8 +324,11 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
       Task {
         do {
           try await room.leave(member)
+          room.delegate = nil
+          roomDelegates[room.id] = nil
           lastJoinedMember = nil
           lastJoinedRoom = nil
+          knownPublicationIdsByRoom[room.id] = nil
           result(true)
         } catch {
           result(FlutterError(code: "LEAVE_ROOM_FAILED", message: error.localizedDescription, details: nil))
@@ -360,6 +388,23 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           result(FlutterError(code: "SUBSCRIBE_PUBLICATION_FAILED", message: error.localizedDescription, details: nil))
         }
       }
+
+    case "listPublications":
+      guard let member = lastJoinedMember, let room = lastJoinedRoom else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+
+      _ = member
+      let publications: [[String: Any]] = room.publications.map { publication in
+        [
+          "publicationId": publication.id,
+          "publisherId": nullable(publication.publisher?.id),
+          "state": "\(publication.state)",
+          "type": "\(publication.type)",
+        ]
+      }
+      result(publications)
 
     default:
       result(FlutterMethodNotImplemented)

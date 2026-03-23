@@ -36,6 +36,7 @@ class SkywayFlutterPlugin :
     private var audioSource: Any? = null
     private var audioStream: Any? = null
     private var audioPublication: RoomPublication? = null
+    private val knownPublicationIds = mutableSetOf<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun runSetup(
@@ -135,11 +136,13 @@ class SkywayFlutterPlugin :
     }
 
     private fun observeRoom(room: Room) {
-        if (observedRoom?.id == room.id) {
+        if (observedRoom === room) {
             return
         }
 
         observedRoom = room
+        knownPublicationIds.clear()
+        knownPublicationIds.addAll(room.publications.map { it.id })
         room.onClosedHandler = {
             emitRoomEvent("roomDidClose", room)
         }
@@ -163,6 +166,28 @@ class SkywayFlutterPlugin :
             )
         }
         room.onPublicationListChangedHandler = {
+            val currentIds = room.publications.map { it.id }.toSet()
+            val addedIds = currentIds - knownPublicationIds
+            val removedIds = knownPublicationIds - currentIds
+
+            for (publicationId in addedIds) {
+                val publication = room.publications.firstOrNull { it.id == publicationId }
+                if (publication != null) {
+                    emitRoomEvent("roomDidPublishStream", room, publicationSnapshot(publication))
+                }
+            }
+
+            for (publicationId in removedIds) {
+                emitRoomEvent(
+                    "roomDidUnpublishStream",
+                    room,
+                    mapOf("publicationId" to publicationId),
+                )
+            }
+
+            knownPublicationIds.clear()
+            knownPublicationIds.addAll(currentIds)
+
             emitRoomEvent(
                 "roomPublicationListDidChange",
                 room,
@@ -170,9 +195,11 @@ class SkywayFlutterPlugin :
             )
         }
         room.onStreamPublishedHandler = { publication ->
+            knownPublicationIds.add(publication.id)
             emitRoomEvent("roomDidPublishStream", room, publicationSnapshot(publication))
         }
         room.onStreamUnpublishedHandler = { publication ->
+            knownPublicationIds.remove(publication.id)
             emitRoomEvent("roomDidUnpublishStream", room, publicationSnapshot(publication))
         }
         room.onPublicationEnabledHandler = { publication ->
@@ -303,6 +330,8 @@ class SkywayFlutterPlugin :
                 runAsync("LEAVE_ROOM_FAILED", result) {
                     member.leave()
                     lastJoinedMember = null
+                    observedRoom = null
+                    knownPublicationIds.clear()
                     true
                 }
             }
@@ -366,6 +395,26 @@ class SkywayFlutterPlugin :
                 }
             }
 
+            "listPublications" -> {
+                val room = observedRoom
+                val member = lastJoinedMember
+                if (room == null || member == null) {
+                    result.error("INVALID_STATE", "Not joined to any room", null)
+                    return
+                }
+
+                runAsync("LIST_PUBLICATIONS_FAILED", result) {
+                    room.publications.map { publication ->
+                        mapOf(
+                            "publicationId" to publication.id,
+                            "publisherId" to publication.publisher?.id,
+                            "state" to publication.state.name.lowercase(),
+                            "type" to publication.type.name.lowercase(),
+                        )
+                    }
+                }
+            }
+
             else -> {
                 result.notImplemented()
             }
@@ -374,6 +423,7 @@ class SkywayFlutterPlugin :
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         observedRoom = null
+        knownPublicationIds.clear()
         audioSource = null
         audioStream = null
         audioPublication = null

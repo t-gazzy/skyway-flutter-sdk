@@ -237,6 +237,7 @@ class RoomScreen extends StatefulWidget {
 class _RoomScreenState extends State<RoomScreen> {
   Map<String, dynamic>? _myPublication;
   bool _isPublishing = false;
+  bool _isSyncingPublications = false;
 
   // publicationId -> subscriptionInfo
   final Map<String, Map<String, dynamic>> _subscriptions = {};
@@ -250,15 +251,31 @@ class _RoomScreenState extends State<RoomScreen> {
     super.initState();
     _events = widget.plugin.roomEvents().asBroadcastStream();
     _listenEvents();
+    _syncPublications();
   }
 
   void _listenEvents() {
     _events.listen((event) async {
-      final type = event['type']?.toString();
-      if (type != 'roomDidPublishStream') return;
+      final eventType = (event['event'] ?? event['type'])?.toString();
+      if (eventType == null) return;
 
-      final publicationId = event['publicationId']?.toString() ?? '';
-      final publisherId = event['publisherId']?.toString() ?? '';
+      if (eventType == 'roomPublicationListDidChange') {
+        await _syncPublications();
+        return;
+      }
+
+      if (eventType != 'roomDidPublishStream') return;
+
+      final data = event['data'];
+      final payload = data is Map
+          ? Map<String, dynamic>.from(data)
+          : Map<String, dynamic>.from(event);
+
+      // Android: id / publisherId, iOS: publicationId / publisherId
+      final publicationId =
+          (payload['publicationId'] ?? payload['id'])?.toString() ?? '';
+      final publisherId = payload['publisherId']?.toString() ?? '';
+      if (publicationId.isEmpty) return;
 
       // 自分のPublicationは無視する
       if (publisherId == _myMemberId) return;
@@ -270,7 +287,29 @@ class _RoomScreenState extends State<RoomScreen> {
       if (_subscriptions.containsKey(publicationId)) return;
 
       await _subscribe(publicationId);
+      await _syncPublications();
     });
+  }
+
+  Future<void> _syncPublications() async {
+    if (_isSyncingPublications) return;
+    _isSyncingPublications = true;
+
+    try {
+      final publications = await widget.plugin.listPublications();
+
+      for (final publication in publications) {
+        final publicationId = publication['publicationId']?.toString() ?? '';
+        final publisherId = publication['publisherId']?.toString() ?? '';
+        if (publicationId.isEmpty) continue;
+        if (publisherId == _myMemberId) continue;
+        if (_subscriptions.containsKey(publicationId)) continue;
+        await _subscribe(publicationId);
+      }
+    } catch (_) {
+    } finally {
+      _isSyncingPublications = false;
+    }
   }
 
   Future<void> _subscribe(String publicationId) async {

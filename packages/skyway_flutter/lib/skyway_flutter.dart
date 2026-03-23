@@ -51,4 +51,7 @@ class SkywayFlutter {
   }) => SkywayFlutterPlatform.instance.subscribePublication(
     publicationId: publicationId,
   );
+
+  Future<List<Map<String, dynamic>>> listPublications() =>
+      SkywayFlutterPlatform.instance.listPublications();
 }

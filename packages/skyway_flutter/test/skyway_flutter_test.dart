@@ -77,6 +77,17 @@ class MockSkywayFlutterPlatform
     'publicationId': publicationId,
     'subscriberId': 'mock-member-id',
   });
+
+  @override
+  Future<List<Map<String, dynamic>>> listPublications() =>
+      Future.value(<Map<String, dynamic>>[
+        {
+          'publicationId': 'mock-publication-id',
+          'publisherId': 'remote-member-id',
+          'state': 'enabled',
+          'type': 'audio',
+        },
+      ]);
 }
 
 void main() {
@@ -184,5 +195,15 @@ void main() {
     expect(subscription['state'], 'subscribed');
     expect(subscription['publicationId'], 'mock-publication-id');
     expect(subscription['subscriberId'], 'mock-member-id');
+  });
+
+  test('listPublications', () async {
+    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final publications = await skywayFlutterPlugin.listPublications();
+    expect(publications, isNotEmpty);
+    expect(publications.first['publicationId'], 'mock-publication-id');
   });
 }

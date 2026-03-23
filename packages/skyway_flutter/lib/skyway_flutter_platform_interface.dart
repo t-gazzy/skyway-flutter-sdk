@@ -70,4 +70,8 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
       'subscribePublication() has not been implemented.',
     );
   }
+
+  Future<List<Map<String, dynamic>>> listPublications() {
+    throw UnimplementedError('listPublications() has not been implemented.');
+  }
 }
