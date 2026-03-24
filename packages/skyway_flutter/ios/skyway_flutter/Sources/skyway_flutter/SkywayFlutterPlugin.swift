@@ -4,6 +4,27 @@ import AVFoundation
 import UIKit
 
 public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
+  private final class RemoteDataEventDelegate: NSObject, RemoteDataStreamDelegate {
+    private let onString: (String) -> Void
+
+    init(onString: @escaping (String) -> Void) {
+      self.onString = onString
+      super.init()
+    }
+
+    func dataStream(_ dataStream: RemoteDataStream, didReceive string: String) {
+      onString(string)
+    }
+
+    func dataStream(_ dataStream: RemoteDataStream, didReceive data: Data) {
+      if let text = String(data: data, encoding: .utf8) {
+        onString(text)
+      } else {
+        onString(data.base64EncodedString())
+      }
+    }
+  }
+
   private final class ContextEventDelegate: NSObject, ContextDelegate {
     private let emit: (_ event: String, _ data: [String: Any]) -> Void
 
@@ -141,8 +162,10 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   private var videoSource: CameraVideoSource?
   private var videoStream: LocalVideoStream?
   private var videoPublication: RoomPublication?
+  private var localDataStreamsById: [String: LocalDataStream] = [:]
   private weak var remoteVideoView: VideoView?
   private var lastRemoteVideoStream: RemoteVideoStream?
+  private var remoteDataDelegatesBySubscriptionId: [String: RemoteDataEventDelegate] = [:]
   private var contextHandlersRegistered = false
   private var contextEventDelegate: ContextEventDelegate?
 
@@ -163,6 +186,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     lastJoinedMember = nil
     lastJoinedRoom = nil
     lastRemoteVideoStream = nil
+    localDataStreamsById.removeAll()
+    remoteDataDelegatesBySubscriptionId.removeAll()
     audioSource = nil
     audioStream = nil
     audioPublication = nil
@@ -199,6 +224,21 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     }
     attachRemoteVideoIfAvailable(remoteVideoStream)
     return true
+  }
+
+  private func bindRemoteDataDelegateIfPossible(_ subscription: RoomSubscription, room: Room) {
+    guard remoteDataDelegatesBySubscriptionId[subscription.id] == nil else { return }
+    guard let remoteDataStream = subscription.stream as? RemoteDataStream else { return }
+
+    let delegate = RemoteDataEventDelegate { [weak self] message in
+      self?.emitRoomEvent("roomDataStreamDidReceive", room: room, data: [
+        "subscriptionId": subscription.id,
+        "data": message,
+      ])
+    }
+
+    remoteDataStream.delegate = delegate
+    remoteDataDelegatesBySubscriptionId[subscription.id] = delegate
   }
 
   private func publishAudio(with member: LocalRoomMember, result: @escaping FlutterResult) {
@@ -255,7 +295,29 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     }
   }
 
-  private func publish(stream: String, result: @escaping FlutterResult) {
+  private func publishData(with member: LocalRoomMember, streamId: String?, result: @escaping FlutterResult) {
+    Task {
+      do {
+        let dataSource = DataSource()
+        let dataStream = dataSource.createStream()
+        let publication = try await member.publish(dataStream, options: nil)
+
+        if let streamId, !streamId.isEmpty {
+          localDataStreamsById[streamId] = dataStream
+        }
+
+        result([
+          "publicationId": publication.id,
+          "state": "\(publication.state)",
+          "type": "\(publication.type)",
+        ])
+      } catch {
+        result(FlutterError(code: "PUBLISH_DATA_FAILED", message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+
+  private func publish(stream: String, streamId: String?, result: @escaping FlutterResult) {
     guard let member = lastJoinedMember else {
       result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
       return
@@ -266,22 +328,25 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
       publishAudio(with: member, result: result)
     case "video":
       publishVideo(with: member, result: result)
+    case "data":
+      publishData(with: member, streamId: streamId, result: result)
     default:
       result(FlutterError(code: "INVALID_ARGUMENT", message: "Unsupported stream: \(stream)", details: nil))
     }
   }
 
-  private func resolveStreamType(from args: [String: Any]) -> String? {
+  private func resolveStreamDescriptor(from args: [String: Any]) -> (type: String, streamId: String?)? {
     let raw = args["stream"]
     if let stream = raw as? String, !stream.isEmpty {
-      return stream.lowercased()
+      return (stream.lowercased(), nil)
     }
     if
       let stream = raw as? [String: Any],
       let type = stream["type"] as? String,
       !type.isEmpty
     {
-      return type.lowercased()
+      let streamId = stream["streamId"] as? String
+      return (type.lowercased(), streamId)
     }
     return nil
   }
@@ -318,10 +383,12 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   private func emitContextEvent(_ event: String, data: [String: Any] = [:]) {
-    methodChannel?.invokeMethod("onContextEvent", arguments: [
-      "event": event,
-      "data": data,
-    ])
+    DispatchQueue.main.async { [weak self] in
+      self?.methodChannel?.invokeMethod("onContextEvent", arguments: [
+        "event": event,
+        "data": data,
+      ])
+    }
   }
 
   private func registerContextHandlersIfNeeded() {
@@ -369,7 +436,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
 
   private func subscriptionSnapshot(_ subscription: RoomSubscription) -> [String: Any] {
     let publicationType = subscription.publication.map { "\($0.type)" }
-    [
+    return [
       "id": subscription.id,
       "state": "\(subscription.state)",
       "publicationId": nullable(subscription.publication?.id),
@@ -379,11 +446,14 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   private func emitRoomEvent(_ event: String, room: Room, data: [String: Any] = [:]) {
-    methodChannel?.invokeMethod("onRoomEvent", arguments: [
+    let payload: [String: Any] = [
       "event": event,
       "room": roomSnapshot(room),
       "data": data,
-    ])
+    ]
+    DispatchQueue.main.async { [weak self] in
+      self?.methodChannel?.invokeMethod("onRoomEvent", arguments: payload)
+    }
   }
 
   private func emitPublicationDiffEventsIfNeeded(for room: Room) {
@@ -579,20 +649,20 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
       }
 
     case "publishAudio":
-      publish(stream: "audio", result: result)
+      publish(stream: "audio", streamId: nil, result: result)
 
     case "publishVideo":
-      publish(stream: "video", result: result)
+      publish(stream: "video", streamId: nil, result: result)
 
     case "publish":
       guard
         let args = args(call),
-        let stream = resolveStreamType(from: args)
+        let stream = resolveStreamDescriptor(from: args)
       else {
         result(FlutterError(code: "INVALID_ARGUMENT", message: "stream is required", details: nil))
         return
       }
-      publish(stream: stream, result: result)
+      publish(stream: stream.type, streamId: stream.streamId, result: result)
 
     case "subscribePublication":
       guard
@@ -616,6 +686,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           }
 
           let subscription = try await member.subscribe(publicationId: publication.id, options: nil)
+          bindRemoteDataDelegateIfPossible(subscription, room: room)
           if let remoteVideoStream = subscription.stream as? RemoteVideoStream {
             attachRemoteVideoIfAvailable(remoteVideoStream)
           }
@@ -680,7 +751,32 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         return
       }
 
+      _ = args["nativeViewOrRenderer"]
+
       result(attachRemoteVideoStream(subscriptionId: subscriptionId))
+
+    case "writeDataStream":
+      guard
+        let args = args(call),
+        let streamId = nonEmptyString(args, "streamId"),
+        let data = args["data"] as? String
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "streamId and data are required", details: nil))
+        return
+      }
+
+      guard let dataStream = localDataStreamsById[streamId] else {
+        result(FlutterError(code: "INVALID_STATE", message: "Data stream not found: \(streamId)", details: nil))
+        return
+      }
+
+      dataStream.write(data) { error in
+        if let error {
+          result(FlutterError(code: "WRITE_DATA_STREAM_FAILED", message: error.localizedDescription, details: nil))
+        } else {
+          result(true)
+        }
+      }
 
     case "listPublications":
       guard let member = lastJoinedMember, let room = lastJoinedRoom else {

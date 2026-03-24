@@ -100,7 +100,17 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
     );
   }
 
-  Future<bool> attachRemoteVideoStream({required String subscriptionId}) {
+  Future<bool> writeDataStream({
+    required String streamId,
+    required String data,
+  }) {
+    throw UnimplementedError('writeDataStream() has not been implemented.');
+  }
+
+  Future<bool> attachRemoteVideoStream({
+    required String subscriptionId,
+    required Object nativeViewOrRenderer,
+  }) {
     throw UnimplementedError(
       'attachRemoteVideoStream() has not been implemented.',
     );

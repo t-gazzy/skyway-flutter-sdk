@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'skyway_flutter_platform_interface.dart';
+
+typedef RemoteDataStreamEventCallback = FutureOr<void> Function(String data);
 
 abstract class RemoteStream {
   const RemoteStream({required this.type});
@@ -20,13 +24,50 @@ class RemoteVideoStream extends RemoteStream {
   final String subscriptionId;
 
   // Flutter cannot pass UIView directly, so this keeps parity with native attach-style APIs.
-  Future<bool> attach([Object? nativeView]) {
+  Future<bool> attach(Object nativeViewOrRenderer) {
     if (subscriptionId.isEmpty) {
       return Future<bool>.value(false);
     }
     return SkywayFlutterPlatform.instance.attachRemoteVideoStream(
       subscriptionId: subscriptionId,
+      nativeViewOrRenderer: nativeViewOrRenderer,
     );
+  }
+}
+
+class RemoteDataStream extends RemoteStream {
+  const RemoteDataStream({this.subscriptionId = ''}) : super(type: 'data');
+
+  final String subscriptionId;
+
+  StreamSubscription<Map<String, dynamic>> addEventListener(
+    RemoteDataStreamEventCallback onData,
+  ) {
+    return SkywayFlutterPlatform.instance.roomEvents().listen((event) {
+      final eventName = event['event']?.toString() ?? '';
+      if (eventName != 'roomDataStreamDidReceive') {
+        return;
+      }
+
+      final data = event['data'];
+      final payload = data is Map
+          ? Map<String, dynamic>.from(data)
+          : Map<String, dynamic>.from(event);
+
+      final subscriptionIdFromEvent =
+          payload['subscriptionId']?.toString() ?? '';
+      if (subscriptionId.isNotEmpty &&
+          subscriptionId != subscriptionIdFromEvent) {
+        return;
+      }
+
+      final message = payload['data']?.toString() ?? '';
+      if (message.isEmpty) {
+        return;
+      }
+
+      onData(message);
+    });
   }
 }
 
@@ -39,10 +80,9 @@ RemoteStream remoteStreamFromType(String type, {String? subscriptionId}) {
     case 'audio':
       return const RemoteAudioStream();
     case 'video':
-      if (subscriptionId != null && subscriptionId.isNotEmpty) {
-        return RemoteVideoStream(subscriptionId: subscriptionId);
-      }
-      return const RemoteVideoStream(subscriptionId: '');
+      return RemoteVideoStream(subscriptionId: subscriptionId ?? '');
+    case 'data':
+      return RemoteDataStream(subscriptionId: subscriptionId ?? '');
     default:
       return UnknownRemoteStream(type: type);
   }

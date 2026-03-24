@@ -38,6 +38,8 @@ dependencies:
         - Camera
     - Audio
         - Microphone
+    - Data
+        - Text
 
 ## ユーザガイド
 

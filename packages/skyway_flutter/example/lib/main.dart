@@ -25,6 +25,8 @@ class MyApp extends StatelessWidget {
   }
 }
 
+enum RoomMode { p2p, sfu }
+
 // ---------------------------------------------------------------------------
 // HomeScreen
 // ---------------------------------------------------------------------------
@@ -43,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _appIdController = TextEditingController(text: _defaultAppId);
   final _secretKeyController = TextEditingController(text: _defaultSecretKey);
   final _roomIdController = TextEditingController();
+  RoomMode _roomMode = RoomMode.p2p;
   bool _isSetupDone = false;
   bool _isJoining = false;
   String _setupStatus = 'App ID / Secret Key を入力してください';
@@ -103,7 +106,10 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
 
-      final room = await P2PRoom.findOrCreate(name: roomName);
+      final Room room = switch (_roomMode) {
+        RoomMode.p2p => await P2PRoom.findOrCreate(name: roomName),
+        RoomMode.sfu => await SFURoom.findOrCreate(name: roomName),
+      };
       final localMember = await room.join();
       if (!mounted) return;
       await Navigator.push(
@@ -178,6 +184,28 @@ class _HomeScreenState extends State<HomeScreen> {
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 12),
+            SegmentedButton<RoomMode>(
+              segments: const [
+                ButtonSegment<RoomMode>(
+                  value: RoomMode.p2p,
+                  label: Text('P2P'),
+                ),
+                ButtonSegment<RoomMode>(
+                  value: RoomMode.sfu,
+                  label: Text('SFU'),
+                ),
+              ],
+              selected: <RoomMode>{_roomMode},
+              showSelectedIcon: false,
+              onSelectionChanged: canJoin
+                  ? (selection) {
+                      setState(() {
+                        _roomMode = selection.first;
+                      });
+                    }
+                  : null,
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _roomIdController,
               enabled: canJoin,
@@ -225,27 +253,42 @@ class RoomScreen extends StatefulWidget {
 class _RoomScreenState extends State<RoomScreen> {
   Map<String, dynamic>? _myAudioPublication;
   Map<String, dynamic>? _myVideoPublication;
+  Map<String, dynamic>? _myDataPublication;
+  LocalDataStream? _localDataStream;
   bool _isPublishingAudio = false;
   bool _isPublishingVideo = false;
+  bool _isPublishingData = false;
+  bool _isSendingData = false;
   bool _isSyncingPublications = false;
   final Set<String> _myPublicationIds = {};
+  final TextEditingController _dataMessageController = TextEditingController();
+  final List<String> _receivedDataMessages = [];
 
   // publicationId -> subscriptionInfo
   final Map<String, Map<String, dynamic>> _subscriptions = {};
+  final Map<String, StreamSubscription<Map<String, dynamic>>>
+  _remoteDataMessageSubscriptions = {};
 
   StreamSubscription<Map<String, dynamic>>? _roomEventSubscription;
+  late final Widget _remoteVideoView;
 
   String get _myMemberId => widget.localMember.id;
 
   @override
   void initState() {
     super.initState();
+    _remoteVideoView = _buildRemoteVideoView();
     _roomEventSubscription = widget.room.addEventListener(_onRoomEvent);
     _syncPublications();
   }
 
   @override
   void dispose() {
+    _dataMessageController.dispose();
+    for (final sub in _remoteDataMessageSubscriptions.values) {
+      sub.cancel();
+    }
+    _remoteDataMessageSubscriptions.clear();
     _roomEventSubscription?.cancel();
     super.dispose();
   }
@@ -326,12 +369,85 @@ class _RoomScreenState extends State<RoomScreen> {
 
       final stream = sub.stream;
       if (stream is RemoteVideoStream) {
-        await stream.attach();
+        await stream.attach(_remoteVideoView);
+      }
+      if (stream is RemoteDataStream) {
+        await _remoteDataMessageSubscriptions[sub.id]?.cancel();
+        _remoteDataMessageSubscriptions[sub.id] = stream.addEventListener((
+          data,
+        ) {
+          if (!mounted) return;
+          setState(() {
+            _receivedDataMessages.add(data);
+          });
+        });
       }
     } on PlatformException catch (e) {
       _showToast('Subscribe 失敗: ${e.message ?? e.code}');
     } catch (e) {
       _showToast('Subscribe 失敗: $e');
+    }
+  }
+
+  Future<void> _publishData() async {
+    setState(() => _isPublishingData = true);
+    try {
+      final dataStream = _localDataStream ?? LocalDataStream();
+      final publication = await widget.localMember.publish(stream: dataStream);
+
+      if (!mounted) return;
+      setState(() {
+        _localDataStream = dataStream;
+        _myDataPublication = publication.toMap();
+        final publicationId = publication.publicationId;
+        if (publicationId.isNotEmpty) {
+          _myPublicationIds.add(publicationId);
+        }
+      });
+    } on PlatformException catch (e) {
+      _showToast('Data publish失敗: ${e.message ?? e.code}');
+    } catch (e) {
+      _showToast('Data publish失敗: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isPublishingData = false);
+      }
+    }
+  }
+
+  Future<void> _sendDataMessage() async {
+    final message = _dataMessageController.text.trim();
+    if (message.isEmpty || _isSendingData) {
+      return;
+    }
+
+    if (_myDataPublication == null || _localDataStream == null) {
+      _showToast('先にDataをPublishしてください');
+      return;
+    }
+
+    setState(() => _isSendingData = true);
+    try {
+      final stream = _localDataStream;
+      if (stream == null) {
+        throw StateError('Data stream is not initialized');
+      }
+      final ok = await stream.write(message);
+      if (!ok) {
+        throw StateError('Failed to send data');
+      }
+      if (!mounted) return;
+      setState(() {
+        _dataMessageController.clear();
+      });
+    } on PlatformException catch (e) {
+      _showToast('Data送信失敗: ${e.message ?? e.code}');
+    } catch (e) {
+      _showToast('Data送信失敗: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isSendingData = false);
+      }
     }
   }
 
@@ -439,6 +555,12 @@ class _RoomScreenState extends State<RoomScreen> {
                   ? 'Publishing (${_myVideoPublication!['publicationId'] ?? '-'})'
                   : '未配信',
             ),
+            _InfoRow(
+              'Data',
+              _myDataPublication != null
+                  ? 'Publishing (${_myDataPublication!['publicationId'] ?? '-'})'
+                  : '未配信',
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -483,6 +605,56 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed:
+                        (_myDataPublication == null && !_isPublishingData)
+                        ? _publishData
+                        : null,
+                    icon: _isPublishingData
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.chat),
+                    label: Text(
+                      _myDataPublication != null ? 'Data 配信中' : 'Data',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _dataMessageController,
+                    enabled: _myDataPublication != null,
+                    decoration: const InputDecoration(
+                      labelText: 'Data Message',
+                      border: OutlineInputBorder(),
+                    ),
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _sendDataMessage(),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                FilledButton(
+                  onPressed: (_myDataPublication != null && !_isSendingData)
+                      ? _sendDataMessage
+                      : null,
+                  child: _isSendingData
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Send'),
+                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -494,9 +666,20 @@ class _RoomScreenState extends State<RoomScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               clipBehavior: Clip.antiAlias,
-              child: _buildRemoteVideoView(),
+              child: _remoteVideoView,
             ),
             const SizedBox(height: 24),
+            _SectionHeader('受信メッセージ (${_receivedDataMessages.length})'),
+            if (_receivedDataMessages.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('対向からのデータメッセージを待機中...'),
+              )
+            else
+              ..._receivedDataMessages.reversed
+                  .take(8)
+                  .map((message) => _InfoRow('message', message)),
+            const SizedBox(height: 12),
             _SectionHeader('受信中の Publication (${_subscriptions.length})'),
             if (_subscriptions.isEmpty)
               const Padding(

@@ -151,9 +151,24 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   }
 
   @override
-  Future<bool> attachRemoteVideoStream({required String subscriptionId}) {
+  Future<bool> writeDataStream({
+    required String streamId,
+    required String data,
+  }) {
+    return _invokeBool('writeDataStream', <String, dynamic>{
+      'streamId': streamId,
+      'data': data,
+    });
+  }
+
+  @override
+  Future<bool> attachRemoteVideoStream({
+    required String subscriptionId,
+    required Object nativeViewOrRenderer,
+  }) {
     return _invokeBool('attachRemoteVideoStream', <String, dynamic>{
       'subscriptionId': subscriptionId,
+      'nativeViewOrRenderer': nativeViewOrRenderer.runtimeType.toString(),
     });
   }
 

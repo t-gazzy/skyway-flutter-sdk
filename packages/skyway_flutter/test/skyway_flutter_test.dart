@@ -130,8 +130,18 @@ class MockSkywayFlutterPlatform
       Future.value(subscriptionId.isNotEmpty);
 
   @override
-  Future<bool> attachRemoteVideoStream({required String subscriptionId}) =>
-      Future.value(subscriptionId.isNotEmpty);
+  Future<bool> attachRemoteVideoStream({
+    required String subscriptionId,
+    required Object nativeViewOrRenderer,
+  }) => Future.value(
+    subscriptionId.isNotEmpty && nativeViewOrRenderer.toString().isNotEmpty,
+  );
+
+  @override
+  Future<bool> writeDataStream({
+    required String streamId,
+    required String data,
+  }) => Future.value(streamId.isNotEmpty && data.isNotEmpty);
 
   @override
   Future<List<Map<String, dynamic>>> listPublications() =>
