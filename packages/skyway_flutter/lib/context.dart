@@ -10,9 +10,6 @@ typedef ContextReconnectHandler = FutureOr<void> Function();
 class Context {
   static ContextErrorHandler? onErrorHandler;
 
-  // Alias kept for compatibility with typo-prone call sites.
-  static ContextErrorHandler? onErrorHander;
-
   static ContextReconnectHandler? onStartReconnectHandler;
   static ContextReconnectHandler? onReconnectSuccessHandler;
 
@@ -34,11 +31,9 @@ class Context {
     switch (eventName) {
       case 'contextOnError':
       case 'onErrorHandler':
-      case 'onErrorHander':
         final message =
             payload['message']?.toString() ?? 'Unknown context error';
         onErrorHandler?.call(StateError(message));
-        onErrorHander?.call(StateError(message));
         return;
       case 'contextOnStartReconnect':
       case 'onStartReconnectHandler':
