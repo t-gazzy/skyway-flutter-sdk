@@ -2,6 +2,15 @@
 
 SkyWay iOS/Android-SDK を Flutter に非公式に対応させた SDK です。 iOS/Android-SDK と API はほとんど同じですが、一部機能に対応していません。
 
+## インポート方法
+```yaml
+// pubspec.yaml
+
+dependencies:
+	skyway_flutter:
+		path: packages/skyway_flutter
+```
+
 ## 実装API
 - Context
     - setup
