@@ -317,9 +317,12 @@ class _RoomScreenState extends State<RoomScreen> {
       );
       if (!mounted) return;
       setState(() {
+        final subscriptionData = sub.toMap();
+        if (publicationType != null) {
+          subscriptionData['type'] = publicationType;
+        }
         _subscriptions[publicationId] = {
-          ...sub.toMap(),
-          if (publicationType != null) 'type': publicationType,
+          ...subscriptionData,
         };
       });
     } on PlatformException catch (e) {
@@ -540,7 +543,7 @@ class _InfoRow extends StatelessWidget {
         children: [
           Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
           Expanded(child: Text(value, overflow: TextOverflow.ellipsis)),
-          if (trailing != null) trailing!,
+            if (trailing != null) trailing!,
         ],
       ),
     );
