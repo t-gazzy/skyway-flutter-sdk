@@ -17,7 +17,7 @@ dependencies:
     - setup
     - setupForDev
     - dispose
-    - onErrorHandler
+    - handlers
 - P2P/SFURoom
     - findOrCreate
     - join
@@ -29,6 +29,15 @@ dependencies:
     - subscribe
     - unpublish
     - unsubscribe
+- Publication
+    - properties
+- Subscription
+    - properties
+- Stream Type
+    - Video
+        - Camera
+    - Audio
+        - Microphone
 
 ## ユーザガイド
 
