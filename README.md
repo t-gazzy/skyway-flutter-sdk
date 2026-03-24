@@ -26,6 +26,8 @@ dependencies:
 - LocalRoomMember
     - publish
     - subscribe
+    - unpublish
+    - unsubscribe
 
 ## ユーザガイド
 

@@ -247,6 +247,61 @@ class SkywayFlutterPlugin :
         }
     }
 
+    private fun invokeMemberActionWithSingleArg(
+        member: LocalRoomMember,
+        methodName: String,
+        argument: Any,
+    ): Boolean {
+        val method = member.javaClass.methods.firstOrNull { candidate ->
+            candidate.name == methodName &&
+                candidate.parameterCount == 1 &&
+                candidate.parameterTypes[0].isAssignableFrom(argument.javaClass)
+        } ?: return false
+
+        method.invoke(member, argument)
+        return true
+    }
+
+    private fun unpublishPublication(
+        member: LocalRoomMember,
+        publicationId: String,
+    ) {
+        val room = observedRoom
+        val publication = room?.publications?.firstOrNull { it.id == publicationId }
+            ?: member.publications.firstOrNull { it.id == publicationId }
+            ?: throw Exception("Publication not found: $publicationId")
+
+        if (invokeMemberActionWithSingleArg(member, "unpublish", publication)) {
+            return
+        }
+
+        if (invokeMemberActionWithSingleArg(member, "unpublish", publicationId)) {
+            return
+        }
+
+        throw Exception("Unsupported unpublish API")
+    }
+
+    private fun unsubscribePublication(
+        member: LocalRoomMember,
+        subscriptionId: String,
+    ) {
+        val room = observedRoom
+        val subscription = room?.subscriptions?.firstOrNull { it.id == subscriptionId }
+            ?: member.subscriptions.firstOrNull { it.id == subscriptionId }
+            ?: throw Exception("Subscription not found: $subscriptionId")
+
+        if (invokeMemberActionWithSingleArg(member, "unsubscribe", subscription)) {
+            return
+        }
+
+        if (invokeMemberActionWithSingleArg(member, "unsubscribe", subscriptionId)) {
+            return
+        }
+
+        throw Exception("Unsupported unsubscribe API")
+    }
+
     private fun runSetup(
         errorCode: String,
         result: Result,
@@ -600,6 +655,42 @@ class SkywayFlutterPlugin :
                     attachRemoteVideoIfPossible(subscription)
 
                     subscriptionSnapshot(subscription)
+                }
+            }
+
+            "unpublishPublication" -> {
+                val publicationId = call.argument<String>("publicationId")
+                val member = lastJoinedMember
+                if (publicationId.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "publicationId is required", null)
+                    return
+                }
+                if (member == null) {
+                    result.error("INVALID_STATE", "Not joined to any room", null)
+                    return
+                }
+
+                runAsync("UNPUBLISH_PUBLICATION_FAILED", result) {
+                    unpublishPublication(member, publicationId)
+                    true
+                }
+            }
+
+            "unsubscribePublication" -> {
+                val subscriptionId = call.argument<String>("subscriptionId")
+                val member = lastJoinedMember
+                if (subscriptionId.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "subscriptionId is required", null)
+                    return
+                }
+                if (member == null) {
+                    result.error("INVALID_STATE", "Not joined to any room", null)
+                    return
+                }
+
+                runAsync("UNSUBSCRIBE_PUBLICATION_FAILED", result) {
+                    unsubscribePublication(member, subscriptionId)
+                    true
                 }
             }
 

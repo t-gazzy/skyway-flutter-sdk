@@ -134,6 +134,20 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   }
 
   @override
+  Future<bool> unpublishPublication({required String publicationId}) {
+    return _invokeBool('unpublishPublication', <String, dynamic>{
+      'publicationId': publicationId,
+    });
+  }
+
+  @override
+  Future<bool> unsubscribePublication({required String subscriptionId}) {
+    return _invokeBool('unsubscribePublication', <String, dynamic>{
+      'subscriptionId': subscriptionId,
+    });
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> listPublications() async {
     final result = await methodChannel.invokeListMethod<dynamic>(
       'listPublications',

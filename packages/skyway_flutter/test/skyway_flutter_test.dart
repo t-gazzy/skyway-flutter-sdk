@@ -121,6 +121,14 @@ class MockSkywayFlutterPlatform
   });
 
   @override
+  Future<bool> unpublishPublication({required String publicationId}) =>
+      Future.value(publicationId.isNotEmpty);
+
+  @override
+  Future<bool> unsubscribePublication({required String subscriptionId}) =>
+      Future.value(subscriptionId.isNotEmpty);
+
+  @override
   Future<List<Map<String, dynamic>>> listPublications() =>
       Future.value(<Map<String, dynamic>>[
         {
@@ -276,6 +284,14 @@ void main() {
     expect(subscription.state, 'subscribed');
     expect(subscription.publicationId, 'mock-publication-id');
     expect(subscription.subscriberId, 'mock-member-id');
+
+    final unpublished = await member.unpublish(publicationId: publication.id);
+    expect(unpublished, true);
+
+    final unsubscribed = await member.unsubscribe(
+      subscriptionId: subscription.id,
+    );
+    expect(unsubscribed, true);
   });
 
   test('Room.listPublications returns RoomPublication objects', () async {

@@ -596,6 +596,52 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         }
       }
 
+    case "unpublishPublication":
+      guard
+        let args = args(call),
+        let publicationId = nonEmptyString(args, "publicationId")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "publicationId is required", details: nil))
+        return
+      }
+
+      guard let member = lastJoinedMember else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+
+      Task {
+        do {
+          try await member.unpublish(publicationId: publicationId)
+          result(true)
+        } catch {
+          result(FlutterError(code: "UNPUBLISH_PUBLICATION_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
+    case "unsubscribePublication":
+      guard
+        let args = args(call),
+        let subscriptionId = nonEmptyString(args, "subscriptionId")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "subscriptionId is required", details: nil))
+        return
+      }
+
+      guard let member = lastJoinedMember else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+
+      Task {
+        do {
+          try await member.unsubscribe(subscriptionId: subscriptionId)
+          result(true)
+        } catch {
+          result(FlutterError(code: "UNSUBSCRIBE_PUBLICATION_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+
     case "listPublications":
       guard let member = lastJoinedMember, let room = lastJoinedRoom else {
         result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))

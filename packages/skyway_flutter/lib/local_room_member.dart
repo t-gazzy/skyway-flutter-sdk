@@ -67,6 +67,18 @@ class LocalRoomMember {
     return RoomSubscription.fromMap(subscription);
   }
 
+  Future<bool> unpublish({required String publicationId}) {
+    return SkywayFlutterPlatform.instance.unpublishPublication(
+      publicationId: publicationId,
+    );
+  }
+
+  Future<bool> unsubscribe({required String subscriptionId}) {
+    return SkywayFlutterPlatform.instance.unsubscribePublication(
+      subscriptionId: subscriptionId,
+    );
+  }
+
   Future<RoomPublication> publishSfu({required String stream}) {
     if (!isSfu) {
       throw StateError('publishSfu can only be used in sfu room.');
