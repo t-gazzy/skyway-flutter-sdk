@@ -75,6 +75,7 @@ class SkywayFlutterPlugin :
     private var remoteVideoRenderer: SurfaceViewRenderer? = null
     private val knownPublicationIds = mutableSetOf<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var contextHandlersRegistered = false
 
     private fun clearRuntimeState() {
         observedRoom = null
@@ -95,6 +96,71 @@ class SkywayFlutterPlugin :
             }
             dispose?.invoke(null)
         }
+        contextHandlersRegistered = false
+    }
+
+    private fun emitContextEvent(event: String, data: Map<String, Any?> = emptyMap()) {
+        mainHandler.post {
+            channel.invokeMethod(
+                "onContextEvent",
+                mapOf(
+                    "event" to event,
+                    "data" to data,
+                ),
+            )
+        }
+    }
+
+    private fun extractErrorMessage(raw: Any?): String {
+        if (raw == null) return "unknown error"
+        return runCatching {
+            val message = raw.javaClass.methods.firstOrNull {
+                it.name == "getMessage" && it.parameterCount == 0
+            }?.invoke(raw)
+            message?.toString() ?: raw.toString()
+        }.getOrElse {
+            raw.toString()
+        }
+    }
+
+    private fun bindContextHandler(methodName: String, event: String) {
+        val method = SkyWayContext::class.java.methods.firstOrNull {
+            it.name == methodName && it.parameterCount == 1
+        } ?: return
+
+        val parameterTypeName = method.parameterTypes.firstOrNull()?.name ?: return
+        runCatching {
+            when {
+                parameterTypeName.contains("Function0") -> {
+                    val callback = object : kotlin.jvm.functions.Function0<Unit> {
+                        override fun invoke() {
+                            emitContextEvent(event)
+                        }
+                    }
+                    method.invoke(null, callback)
+                }
+
+                parameterTypeName.contains("Function1") -> {
+                    val callback = object : kotlin.jvm.functions.Function1<Any?, Unit> {
+                        override fun invoke(error: Any?) {
+                            emitContextEvent(
+                                event,
+                                mapOf("message" to extractErrorMessage(error)),
+                            )
+                        }
+                    }
+                    method.invoke(null, callback)
+                }
+            }
+        }
+    }
+
+    private fun registerContextHandlersIfNeeded() {
+        if (contextHandlersRegistered) return
+        contextHandlersRegistered = true
+        bindContextHandler("setOnErrorHandler", "contextOnError")
+        bindContextHandler("setOnStartReconnectHandler", "contextOnStartReconnect")
+        bindContextHandler("setOnReconnectSuccessHandler", "contextOnReconnectSuccess")
     }
 
     private fun attachRemoteVideoIfPossible(subscription: RoomSubscription) {
@@ -188,7 +254,11 @@ class SkywayFlutterPlugin :
     ) {
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                result.success(block())
+                val ok = block()
+                if (ok) {
+                    registerContextHandlersIfNeeded()
+                }
+                result.success(ok)
             } catch (e: Exception) {
                 result.error(errorCode, e.message, null)
             }

@@ -9,6 +9,16 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 class MockSkywayFlutterPlatform
     with MockPlatformInterfaceMixin
     implements SkywayFlutterPlatform {
+  final StreamController<Map<String, dynamic>> _contextEventsController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  void emitContextEvent(String event, {Map<String, dynamic>? data}) {
+    _contextEventsController.add({
+      'event': event,
+      if (data != null) 'data': data,
+    });
+  }
+
   @override
   Future<bool> setup({required String token}) =>
       Future.value(token == 'ok-token');
@@ -61,6 +71,10 @@ class MockSkywayFlutterPlatform
   @override
   Stream<Map<String, dynamic>> roomEvents() =>
       const Stream<Map<String, dynamic>>.empty();
+
+  @override
+  Stream<Map<String, dynamic>> contextEvents() =>
+      _contextEventsController.stream;
 
   @override
   Future<bool> leaveRoom({required String roomName, String roomType = 'p2p'}) =>
@@ -152,6 +166,40 @@ void main() {
     SkywayFlutterPlatform.instance = fakePlatform;
 
     expect(await Context.dispose(), true);
+  });
+
+  test('context handlers are called from context events', () async {
+    final fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    var onErrorCalled = false;
+    var onStartReconnectCalled = false;
+    var onReconnectSuccessCalled = false;
+
+    Context.onErrorHandler = (_) {
+      onErrorCalled = true;
+    };
+    Context.onStartReconnectHandler = () {
+      onStartReconnectCalled = true;
+    };
+    Context.onReconnectSuccessHandler = () {
+      onReconnectSuccessCalled = true;
+    };
+
+    await Context.setupForDev(appId: 'app', secretKey: 'secret');
+
+    fakePlatform.emitContextEvent(
+      'contextOnError',
+      data: {'message': 'test error'},
+    );
+    fakePlatform.emitContextEvent('contextOnStartReconnect');
+    fakePlatform.emitContextEvent('contextOnReconnectSuccess');
+
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(onErrorCalled, true);
+    expect(onStartReconnectCalled, true);
+    expect(onReconnectSuccessCalled, true);
   });
 
   test('P2PRoom.findOrCreate returns P2P room with base properties', () async {

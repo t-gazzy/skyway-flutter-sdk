@@ -11,19 +11,25 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   final methodChannel = const MethodChannel('skyway_flutter');
   final StreamController<Map<String, dynamic>> _roomEventController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _contextEventController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   MethodChannelSkywayFlutter() {
     methodChannel.setMethodCallHandler(_handleNativeCallback);
   }
 
   Future<void> _handleNativeCallback(MethodCall call) async {
-    if (call.method != 'onRoomEvent') {
+    final dynamic arguments = call.arguments;
+    if (arguments is! Map) return;
+
+    final event = Map<String, dynamic>.from(arguments);
+    if (call.method == 'onRoomEvent') {
+      _roomEventController.add(event);
       return;
     }
 
-    final dynamic arguments = call.arguments;
-    if (arguments is Map) {
-      _roomEventController.add(Map<String, dynamic>.from(arguments));
+    if (call.method == 'onContextEvent') {
+      _contextEventController.add(event);
     }
   }
 
@@ -85,6 +91,10 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
 
   @override
   Stream<Map<String, dynamic>> roomEvents() => _roomEventController.stream;
+
+  @override
+  Stream<Map<String, dynamic>> contextEvents() =>
+      _contextEventController.stream;
 
   @override
   Future<bool> leaveRoom({required String roomName, String roomType = 'p2p'}) =>

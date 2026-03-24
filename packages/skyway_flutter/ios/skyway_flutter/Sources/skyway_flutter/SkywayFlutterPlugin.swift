@@ -4,6 +4,26 @@ import AVFoundation
 import UIKit
 
 public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
+  private final class ContextEventDelegate: NSObject, ContextDelegate {
+    private let emit: (_ event: String, _ data: [String: Any]) -> Void
+
+    init(emit: @escaping (_ event: String, _ data: [String: Any]) -> Void) {
+      self.emit = emit
+    }
+
+    func startReconnecting() {
+      emit("contextOnStartReconnect", [:])
+    }
+
+    func reconnectingSucceeded() {
+      emit("contextOnReconnectSuccess", [:])
+    }
+
+    func fatalErrorOccurred(_ error: NSError) {
+      emit("contextOnError", ["message": error.localizedDescription])
+    }
+  }
+
   private final class RemoteVideoPlatformViewFactory: NSObject, FlutterPlatformViewFactory {
     private let onCreateView: (VideoView) -> Void
 
@@ -123,6 +143,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   private var videoPublication: RoomPublication?
   private weak var remoteVideoView: VideoView?
   private var lastRemoteVideoStream: RemoteVideoStream?
+  private var contextHandlersRegistered = false
+  private var contextEventDelegate: ContextEventDelegate?
 
   private func clearRuntimeState(clearDelegates: Bool) {
     if clearDelegates {
@@ -254,16 +276,36 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     Task {
       do {
         if Context.isSetup {
+          registerContextHandlersIfNeeded()
           result(true)
           return
         }
 
         try await operation()
+        registerContextHandlersIfNeeded()
         result(true)
       } catch {
         result(FlutterError(code: errorCode, message: error.localizedDescription, details: nil))
       }
     }
+  }
+
+  private func emitContextEvent(_ event: String, data: [String: Any] = [:]) {
+    methodChannel?.invokeMethod("onContextEvent", arguments: [
+      "event": event,
+      "data": data,
+    ])
+  }
+
+  private func registerContextHandlersIfNeeded() {
+    if contextHandlersRegistered { return }
+    contextHandlersRegistered = true
+
+    let delegate = ContextEventDelegate { [weak self] event, data in
+      self?.emitContextEvent(event, data: data)
+    }
+    contextEventDelegate = delegate
+    Context.delegate = delegate
   }
 
   private func nullable(_ value: Any?) -> Any {
@@ -405,6 +447,9 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
       if Context.isSetup {
         Context.dispose()
       }
+      contextHandlersRegistered = false
+      Context.delegate = nil
+      contextEventDelegate = nil
       clearRuntimeState(clearDelegates: true)
       result(true)
 
@@ -574,6 +619,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   deinit {
+    Context.delegate = nil
+    contextEventDelegate = nil
     clearRuntimeState(clearDelegates: true)
   }
 }
