@@ -5,23 +5,23 @@
             "name": "SkyWay Sample App",
             "request": "launch",
             "type": "dart",
-            "cwd": "packages/skyway_flutter/sample_app",
-            "program": "packages/skyway_flutter/sample_app/lib/main.dart"
+            "cwd": "packages/skyway_flutter/example",
+            "program": "packages/skyway_flutter/example/lib/main.dart"
         },
         {
             "name": "SkyWay Sample App (Profile)",
             "request": "launch",
             "type": "dart",
-            "cwd": "packages/skyway_flutter/sample_app",
-            "program": "packages/skyway_flutter/sample_app/lib/main.dart",
+            "cwd": "packages/skyway_flutter/example",
+            "program": "packages/skyway_flutter/example/lib/main.dart",
             "flutterMode": "profile"
         },
         {
             "name": "SkyWay Sample App (Release)",
             "request": "launch",
             "type": "dart",
-            "cwd": "packages/skyway_flutter/sample_app",
-            "program": "packages/skyway_flutter/sample_app/lib/main.dart",
+            "cwd": "packages/skyway_flutter/example",
+            "program": "packages/skyway_flutter/example/lib/main.dart",
             "flutterMode": "release"
         },
         {
