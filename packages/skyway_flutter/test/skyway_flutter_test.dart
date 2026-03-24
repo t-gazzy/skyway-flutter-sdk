@@ -95,17 +95,17 @@ class MockSkywayFlutterPlatform
   });
 
   @override
-  Future<Map<String, dynamic>> publish({required String stream}) {
-    switch (stream) {
+  Future<Map<String, dynamic>> publish({required LocalStream stream}) {
+    switch (stream.type) {
       case 'audio':
         return publishAudio();
       case 'video':
         return publishVideo();
       default:
         return Future.value({
-          'publicationId': 'mock-$stream-publication-id',
+          'publicationId': 'mock-${stream.type}-publication-id',
           'state': 'enabled',
-          'type': stream,
+          'type': stream.type,
         });
     }
   }
@@ -273,7 +273,10 @@ void main() {
     final room = await P2PRoom.findOrCreate(name: 'pub-room');
     final member = await room.join();
 
-    final publication = await member.publish(stream: 'audio');
+    const audioSource = MicrophoneSource();
+    final publication = await member.publish(
+      stream: audioSource.createStream(),
+    );
     expect(publication.id, 'mock-publication-id');
     expect(publication.type, 'audio');
 

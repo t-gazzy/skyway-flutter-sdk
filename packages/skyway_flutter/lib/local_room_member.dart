@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'local_stream.dart';
 import 'skyway_flutter_platform_interface.dart';
 import 'room_publication.dart';
 import 'room_subscription.dart';
@@ -50,16 +51,22 @@ class LocalRoomMember {
 
   Map<String, dynamic> toMap() => Map<String, dynamic>.from(_raw);
 
-  Future<RoomPublication> publish({required String stream}) async {
+  Future<RoomPublication> publish({required LocalStream stream}) async {
     final publication = await SkywayFlutterPlatform.instance.publish(
       stream: stream,
     );
     return RoomPublication.fromMap(publication);
   }
 
-  Future<RoomPublication> publishAudio() => publish(stream: 'audio');
+  Future<RoomPublication> publishAudio() {
+    const source = MicrophoneSource();
+    return publish(stream: source.createStream());
+  }
 
-  Future<RoomPublication> publishVideo() => publish(stream: 'video');
+  Future<RoomPublication> publishVideo() {
+    const source = CameraSource();
+    return publish(stream: source.createStream());
+  }
 
   Future<RoomSubscription> subscribe({required String publicationId}) async {
     final subscription = await SkywayFlutterPlatform.instance
@@ -79,7 +86,7 @@ class LocalRoomMember {
     );
   }
 
-  Future<RoomPublication> publishSfu({required String stream}) {
+  Future<RoomPublication> publishSfu({required LocalStream stream}) {
     if (!isSfu) {
       throw StateError('publishSfu can only be used in sfu room.');
     }

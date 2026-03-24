@@ -259,6 +259,21 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     }
   }
 
+  private func resolveStreamType(from args: [String: Any]) -> String? {
+    let raw = args["stream"]
+    if let stream = raw as? String, !stream.isEmpty {
+      return stream.lowercased()
+    }
+    if
+      let stream = raw as? [String: Any],
+      let type = stream["type"] as? String,
+      !type.isEmpty
+    {
+      return type.lowercased()
+    }
+    return nil
+  }
+
   private func args(_ call: FlutterMethodCall) -> [String: Any]? {
     call.arguments as? [String: Any]
   }
@@ -558,7 +573,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     case "publish":
       guard
         let args = args(call),
-        let stream = nonEmptyString(args, "stream")
+        let stream = resolveStreamType(from: args)
       else {
         result(FlutterError(code: "INVALID_ARGUMENT", message: "stream is required", details: nil))
         return

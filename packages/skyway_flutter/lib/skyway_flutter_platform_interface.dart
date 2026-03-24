@@ -1,5 +1,6 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
+import 'local_stream.dart';
 import 'skyway_flutter_method_channel.dart';
 
 abstract class SkywayFlutterPlatform extends PlatformInterface {
@@ -75,7 +76,7 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
     throw UnimplementedError('publishVideo() has not been implemented.');
   }
 
-  Future<Map<String, dynamic>> publish({required String stream}) {
+  Future<Map<String, dynamic>> publish({required LocalStream stream}) {
     throw UnimplementedError('publish() has not been implemented.');
   }
 

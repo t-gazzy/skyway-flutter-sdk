@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
 
+import 'local_stream.dart';
 import 'skyway_flutter_platform_interface.dart';
 
 /// An implementation of [SkywayFlutterPlatform] that uses method channels.
@@ -105,19 +106,21 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
 
   @override
   Future<Map<String, dynamic>> publishAudio() async {
-    return publish(stream: 'audio');
+    const source = MicrophoneSource();
+    return publish(stream: source.createStream());
   }
 
   @override
   Future<Map<String, dynamic>> publishVideo() async {
-    return publish(stream: 'video');
+    const source = CameraSource();
+    return publish(stream: source.createStream());
   }
 
   @override
-  Future<Map<String, dynamic>> publish({required String stream}) async {
+  Future<Map<String, dynamic>> publish({required LocalStream stream}) async {
     final result = await methodChannel.invokeMapMethod<String, dynamic>(
       'publish',
-      <String, dynamic>{'stream': stream},
+      <String, dynamic>{'stream': stream.toMap()},
     );
     return result ?? {};
   }

@@ -247,6 +247,14 @@ class SkywayFlutterPlugin :
         }
     }
 
+    private fun resolveStreamType(raw: Any?): String? {
+        return when (raw) {
+            is String -> raw
+            is Map<*, *> -> raw["type"]?.toString()
+            else -> null
+        }?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    }
+
     private fun invokeMemberActionWithSingleArg(
         member: LocalRoomMember,
         methodName: String,
@@ -624,7 +632,7 @@ class SkywayFlutterPlugin :
             }
 
             "publish" -> {
-                val stream = call.argument<String>("stream")
+                val stream = resolveStreamType(call.argument<Any?>("stream"))
                 if (stream.isNullOrBlank()) {
                     result.error("INVALID_ARGUMENT", "stream is required", null)
                     return

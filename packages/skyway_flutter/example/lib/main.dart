@@ -321,9 +321,7 @@ class _RoomScreenState extends State<RoomScreen> {
         if (publicationType != null) {
           subscriptionData['type'] = publicationType;
         }
-        _subscriptions[publicationId] = {
-          ...subscriptionData,
-        };
+        _subscriptions[publicationId] = {...subscriptionData};
       });
     } on PlatformException catch (e) {
       _showToast('Subscribe 失敗: ${e.message ?? e.code}');
@@ -335,7 +333,9 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _publishAudio() async {
     setState(() => _isPublishingAudio = true);
     try {
-      final pub = await widget.localMember.publish(stream: 'audio');
+      const source = MicrophoneSource();
+      final stream = source.createStream();
+      final pub = await widget.localMember.publish(stream: stream);
       if (!mounted) return;
       setState(() {
         _myAudioPublication = pub.toMap();
@@ -356,7 +356,9 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _publishVideo() async {
     setState(() => _isPublishingVideo = true);
     try {
-      final pub = await widget.localMember.publish(stream: 'video');
+      const source = CameraSource();
+      final stream = source.createStream();
+      final pub = await widget.localMember.publish(stream: stream);
       if (!mounted) return;
       setState(() {
         _myVideoPublication = pub.toMap();
@@ -543,7 +545,7 @@ class _InfoRow extends StatelessWidget {
         children: [
           Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
           Expanded(child: Text(value, overflow: TextOverflow.ellipsis)),
-            if (trailing != null) trailing!,
+          if (trailing != null) trailing!,
         ],
       ),
     );
