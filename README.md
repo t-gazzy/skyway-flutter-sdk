@@ -1,45 +1,23 @@
-# flutter-sdk
+# SkyWay Flutter SDK
 
-Flutter development workspace scaffolded for macOS.
+SkyWay iOS/Android-SDK を Flutter に非公式に対応させた SDK です。 iOS/Android-SDK と API はほとんど同じですが、一部機能に対応していません。
 
-## Prerequisites
+## 実装API
+- Context
+    - setup
+    - setupForDev
+    - dispose
+    - onErrorHandler
+- P2P/SFURoom
+    - findOrCreate
+    - join
+    - leave
+    - properties
+    - events
+- LocalRoomMember
+    - publish
+    - subscribe
 
-- Flutter SDK (installed via Homebrew cask in this environment)
-- Xcode (for iOS/macOS)
-- Android Studio + Android SDK (for Android)
-- Chrome (for Web target)
+## ユーザガイド
 
-## Verify environment
-
-```bash
-flutter --version
-flutter doctor -v
-```
-
-Current status in this machine:
-
-- Flutter: installed
-- Xcode/CocoaPods: installed
-- Android SDK: not installed yet
-- Chrome: not installed yet
-
-## Run the app
-
-```bash
-flutter pub get
-flutter run
-```
-
-## Run tests
-
-```bash
-flutter test
-```
-
-## VS Code setup
-
-Workspace includes:
-
-- `.vscode/extensions.json` (Flutter/Dart extension recommendations)
-- `.vscode/launch.json` (debug/profile/release launch configs)
-- `.vscode/settings.json` (basic editor and Dart settings)
+https://skyway.ntt.com/ja/docs/
