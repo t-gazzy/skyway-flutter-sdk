@@ -76,6 +76,27 @@ class SkywayFlutterPlugin :
     private val knownPublicationIds = mutableSetOf<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private fun clearRuntimeState() {
+        observedRoom = null
+        lastJoinedMember = null
+        knownPublicationIds.clear()
+        audioSource = null
+        audioStream = null
+        audioPublication = null
+        videoStream = null
+        videoPublication = null
+        remoteVideoRenderer = null
+    }
+
+    private fun disposeNativeContextIfAvailable() {
+        runCatching {
+            val dispose = SkyWayContext::class.java.methods.firstOrNull {
+                it.name == "dispose" && it.parameterCount == 0
+            }
+            dispose?.invoke(null)
+        }
+    }
+
     private fun attachRemoteVideoIfPossible(subscription: RoomSubscription) {
         val renderer = remoteVideoRenderer ?: return
         try {
@@ -91,6 +112,72 @@ class SkywayFlutterPlugin :
             addRendererMethod.invoke(stream, renderer)
         } catch (_: Exception) {
             // Remote stream or renderer may be unavailable depending on timing.
+        }
+    }
+
+    private fun publishAudio(member: LocalRoomMember, result: Result) {
+        runAsync("PUBLISH_AUDIO_FAILED", result) {
+            try {
+                val sourceClass = Class.forName("com.ntt.skyway.core.content.local.source.AudioSource")
+                val sourceConstructor = sourceClass.getDeclaredConstructor()
+                sourceConstructor.isAccessible = true
+                val source = sourceConstructor.newInstance()
+                val streamAny = sourceClass.getMethod("createStream").invoke(source)
+                val stream = streamAny as? LocalStream
+                    ?: throw Exception("Audio stream is not LocalStream")
+
+                val publication = member.publish(stream)
+                    ?: throw Exception("Publication is null")
+
+                this.audioSource = source
+                this.audioStream = stream
+                this.audioPublication = publication
+
+                mapOf(
+                    "publicationId" to publication.id,
+                    "state" to publication.state.name.lowercase(),
+                    "type" to publication.type.name.lowercase(),
+                )
+            } catch (e: Exception) {
+                throw Exception("Failed to publish audio: ${e.message}")
+            }
+        }
+    }
+
+    private fun publishVideo(member: LocalRoomMember, result: Result) {
+        runAsync("PUBLISH_VIDEO_FAILED", result) {
+            val device = CameraSource.getFrontCameras(applicationContext).firstOrNull()
+                ?: throw Exception("No front camera available")
+
+            val options = CameraSource.CapturingOptions(640, 640)
+            CameraSource.startCapturing(applicationContext, device, options)
+
+            val stream = CameraSource.createStream()
+            val publication = member.publish(stream)
+                ?: throw Exception("Publication is null")
+
+            this.videoStream = stream
+            this.videoPublication = publication
+
+            mapOf(
+                "publicationId" to publication.id,
+                "state" to publication.state.name.lowercase(),
+                "type" to publication.type.name.lowercase(),
+            )
+        }
+    }
+
+    private fun publish(stream: String, result: Result) {
+        val member = lastJoinedMember
+        if (member == null) {
+            result.error("INVALID_STATE", "Not joined to any room", null)
+            return
+        }
+
+        when (stream) {
+            "audio" -> publishAudio(member, result)
+            "video" -> publishVideo(member, result)
+            else -> result.error("INVALID_ARGUMENT", "Unsupported stream: $stream", null)
         }
     }
 
@@ -336,6 +423,14 @@ class SkywayFlutterPlugin :
                 result.success(SkyWayContext.isSetup)
             }
 
+            "dispose" -> {
+                runAsync("DISPOSE_FAILED", result) {
+                    disposeNativeContextIfAvailable()
+                    clearRuntimeState()
+                    true
+                }
+            }
+
             "findOrCreateRoom" -> {
                 val name = call.argument<String>("name")
                 val type = call.argument<String>("type") ?: "p2p"
@@ -390,77 +485,26 @@ class SkywayFlutterPlugin :
 
                 runAsync("LEAVE_ROOM_FAILED", result) {
                     member.leave()
-                    lastJoinedMember = null
-                    observedRoom = null
-                    knownPublicationIds.clear()
-                    videoStream = null
-                    videoPublication = null
+                    clearRuntimeState()
                     true
                 }
             }
 
             "publishAudio" -> {
-                val member = lastJoinedMember
-                if (member == null) {
-                    result.error("INVALID_STATE", "Not joined to any room", null)
-                    return
-                }
-
-                runAsync("PUBLISH_AUDIO_FAILED", result) {
-                    try {
-                        val sourceClass = Class.forName("com.ntt.skyway.core.content.local.source.AudioSource")
-                        val sourceConstructor = sourceClass.getDeclaredConstructor()
-                        sourceConstructor.isAccessible = true
-                        val source = sourceConstructor.newInstance()
-                        val streamAny = sourceClass.getMethod("createStream").invoke(source)
-                        val stream = streamAny as? LocalStream
-                            ?: throw Exception("Audio stream is not LocalStream")
-
-                        val publication = member.publish(stream)
-                            ?: throw Exception("Publication is null")
-
-                        this.audioSource = source
-                        this.audioStream = stream
-                        this.audioPublication = publication
-
-                        mapOf(
-                            "publicationId" to publication.id,
-                            "state" to publication.state.name.lowercase(),
-                            "type" to publication.type.name.lowercase(),
-                        )
-                    } catch (e: Exception) {
-                        throw Exception("Failed to publish audio: ${e.message}")
-                    }
-                }
+                publish(stream = "audio", result = result)
             }
 
             "publishVideo" -> {
-                val member = lastJoinedMember
-                if (member == null) {
-                    result.error("INVALID_STATE", "Not joined to any room", null)
+                publish(stream = "video", result = result)
+            }
+
+            "publish" -> {
+                val stream = call.argument<String>("stream")
+                if (stream.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "stream is required", null)
                     return
                 }
-
-                runAsync("PUBLISH_VIDEO_FAILED", result) {
-                    val device = CameraSource.getFrontCameras(applicationContext).firstOrNull()
-                        ?: throw Exception("No front camera available")
-
-                    val options = CameraSource.CapturingOptions(640, 640)
-                    CameraSource.startCapturing(applicationContext, device, options)
-
-                    val stream = CameraSource.createStream()
-                    val publication = member.publish(stream)
-                        ?: throw Exception("Publication is null")
-
-                    this.videoStream = stream
-                    this.videoPublication = publication
-
-                    mapOf(
-                        "publicationId" to publication.id,
-                        "state" to publication.state.name.lowercase(),
-                        "type" to publication.type.name.lowercase(),
-                    )
-                }
+                publish(stream = stream, result = result)
             }
 
             "subscribePublication" -> {
@@ -516,14 +560,7 @@ class SkywayFlutterPlugin :
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        observedRoom = null
-        knownPublicationIds.clear()
-        audioSource = null
-        audioStream = null
-        audioPublication = null
-        videoStream = null
-        videoPublication = null
-        remoteVideoRenderer = null
+        clearRuntimeState()
         channel.setMethodCallHandler(null)
     }
 }

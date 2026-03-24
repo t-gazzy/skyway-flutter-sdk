@@ -20,10 +20,8 @@ dependencies:
 ```dart
 import 'package:skyway_flutter/skyway_flutter.dart';
 
-final skyway = SkywayFlutter();
-
 Future<void> initSkyWay(String jwtToken) async {
-	final ok = await skyway.setup(token: jwtToken);
+	final ok = await Context.setup(token: jwtToken);
 	if (!ok) {
 		throw Exception('SkyWay setup failed');
 	}
@@ -33,11 +31,7 @@ Future<void> initSkyWay(String jwtToken) async {
 ## Example apps
 
 - `example/`
-	- Integration-test oriented app.
-	- Use this when running `integration_test/plugin_integration_test.dart`.
-- `sample_app/`
 	- Manual sample app for interactive checks.
-	- Use this when you want to run and verify behavior by hand.
 
 ## Platform notes
 

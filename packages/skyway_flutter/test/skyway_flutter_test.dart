@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skyway_flutter/skyway_flutter.dart';
 import 'package:skyway_flutter/skyway_flutter_platform_interface.dart';
@@ -18,6 +20,9 @@ class MockSkywayFlutterPlatform
 
   @override
   Future<bool> isSetup() => Future.value(true);
+
+  @override
+  Future<bool> dispose() => Future.value(true);
 
   @override
   Future<Map<String, dynamic>> findOrCreateRoom({
@@ -76,6 +81,22 @@ class MockSkywayFlutterPlatform
   });
 
   @override
+  Future<Map<String, dynamic>> publish({required String stream}) {
+    switch (stream) {
+      case 'audio':
+        return publishAudio();
+      case 'video':
+        return publishVideo();
+      default:
+        return Future.value({
+          'publicationId': 'mock-$stream-publication-id',
+          'state': 'enabled',
+          'type': stream,
+        });
+    }
+  }
+
+  @override
   Future<Map<String, dynamic>> subscribePublication({
     required String publicationId,
   }) => Future.value({
@@ -106,121 +127,117 @@ void main() {
   });
 
   test('setup', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    expect(await skywayFlutterPlugin.setup(token: 'ok-token'), true);
+    expect(await Context.setup(token: 'ok-token'), true);
   });
 
   test('isSetup', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    expect(await skywayFlutterPlugin.isSetup(), true);
+    expect(await Context.isSetup(), true);
   });
 
   test('setupForDev', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    expect(
-      await skywayFlutterPlugin.setupForDev(appId: 'app', secretKey: 'secret'),
-      true,
-    );
+    expect(await Context.setupForDev(appId: 'app', secretKey: 'secret'), true);
   });
 
-  test('findOrCreateRoom', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+  test('dispose', () async {
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    final room = await skywayFlutterPlugin.findOrCreateRoom(name: 'test-room');
-    expect(room['id'], isNotEmpty);
-    expect(room['name'], 'test-room');
-    expect(room['type'], 'p2p');
-    expect(room['memberCount'], 0);
-    expect(room['publicationCount'], 0);
-    expect(room['subscriptionCount'], 0);
+    expect(await Context.dispose(), true);
   });
 
-  test('findOrCreateRoom sfu type', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+  test('P2PRoom.findOrCreate returns P2P room with base properties', () async {
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    final room = await skywayFlutterPlugin.findOrCreateRoom(
-      name: 'sfu-room',
-      roomType: 'sfu',
-    );
-    expect(room['id'], isNotEmpty);
-    expect(room['name'], 'sfu-room');
-    expect(room['type'], 'sfu');
+    final room = await P2PRoom.findOrCreate(name: 'test-room');
+    expect(room.id, 'mock-room-id');
+    expect(room.name, 'test-room');
+    expect(room.type, 'p2p');
+    expect(room.isP2p, true);
+    expect(room.isSfu, false);
+    expect(room.memberCount, 0);
+    expect(room.publicationCount, 0);
+    expect(room.subscriptionCount, 0);
   });
 
-  test('joinRoom', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+  test('SFURoom.findOrCreate returns SFU room with base properties', () async {
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    final member = await skywayFlutterPlugin.joinRoom(
-      roomName: 'join-room',
-      roomType: 'p2p',
+    final room = await SFURoom.findOrCreate(name: 'sfu-room');
+    expect(room.id, 'mock-room-id');
+    expect(room.name, 'sfu-room');
+    expect(room.type, 'sfu');
+    expect(room.isSfu, true);
+    expect(room.isP2p, false);
+  });
+
+  test('join returns LocalRoomMember object with properties', () async {
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final room = await P2PRoom.findOrCreate(name: 'join-room');
+    final member = await room.join(
       memberName: 'local-member',
       memberMetadata: 'meta',
     );
 
-    expect(member['id'], 'mock-member-id');
-    expect(member['name'], 'local-member');
-    expect(member['metadata'], 'meta');
-    expect(member['side'], 'local');
-    expect(member['state'], 'joined');
-    expect(member['roomName'], 'join-room');
-    expect(member['roomType'], 'p2p');
+    expect(member.id, 'mock-member-id');
+    expect(member.name, 'local-member');
+    expect(member.metadata, 'meta');
+    expect(member.side, 'local');
+    expect(member.state, 'joined');
+    expect(member.roomName, 'join-room');
+    expect(member.roomType, 'p2p');
   });
 
-  test('roomEvents', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+  test('room event callback registration', () async {
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    final events = skywayFlutterPlugin.roomEvents();
-    expect(events, isA<Stream<Map<String, dynamic>>>());
+    final room = await P2PRoom.findOrCreate(name: 'event-room');
+    final sub = room.addEventListener((_) {});
+    expect(sub, isA<StreamSubscription<Map<String, dynamic>>>());
+    await sub.cancel();
   });
 
-  test('subscribePublication', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+  test('publish and subscribe on LocalRoomMember instance', () async {
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    final subscription = await skywayFlutterPlugin.subscribePublication(
+    final room = await P2PRoom.findOrCreate(name: 'pub-room');
+    final member = await room.join();
+
+    final publication = await member.publish(stream: 'audio');
+    expect(publication.id, 'mock-publication-id');
+    expect(publication.type, 'audio');
+
+    final subscription = await member.subscribe(
       publicationId: 'mock-publication-id',
     );
-    expect(subscription['id'], 'mock-subscription-id');
-    expect(subscription['state'], 'subscribed');
-    expect(subscription['publicationId'], 'mock-publication-id');
-    expect(subscription['subscriberId'], 'mock-member-id');
+    expect(subscription.id, 'mock-subscription-id');
+    expect(subscription.state, 'subscribed');
+    expect(subscription.publicationId, 'mock-publication-id');
+    expect(subscription.subscriberId, 'mock-member-id');
   });
 
-  test('publishVideo', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
+  test('Room.listPublications returns RoomPublication objects', () async {
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
 
-    final publication = await skywayFlutterPlugin.publishVideo();
-    expect(publication['publicationId'], 'mock-video-publication-id');
-    expect(publication['type'], 'video');
-  });
-
-  test('listPublications', () async {
-    SkywayFlutter skywayFlutterPlugin = SkywayFlutter();
-    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
-    SkywayFlutterPlatform.instance = fakePlatform;
-
-    final publications = await skywayFlutterPlugin.listPublications();
+    final room = await P2PRoom.findOrCreate(name: 'list-room');
+    final publications = await room.listPublications();
     expect(publications, isNotEmpty);
-    expect(publications.first['publicationId'], 'mock-publication-id');
+    expect(publications.first.id, 'mock-publication-id');
+    expect(publications.first.type, 'audio');
   });
 }

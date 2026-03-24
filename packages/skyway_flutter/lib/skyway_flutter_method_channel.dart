@@ -52,6 +52,9 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   Future<bool> isSetup() => _invokeBool('isSetup');
 
   @override
+  Future<bool> dispose() => _invokeBool('dispose');
+
+  @override
   Future<Map<String, dynamic>> findOrCreateRoom({
     required String name,
     String roomType = 'p2p',
@@ -92,16 +95,19 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
 
   @override
   Future<Map<String, dynamic>> publishAudio() async {
-    final result = await methodChannel.invokeMapMethod<String, dynamic>(
-      'publishAudio',
-    );
-    return result ?? {};
+    return publish(stream: 'audio');
   }
 
   @override
   Future<Map<String, dynamic>> publishVideo() async {
+    return publish(stream: 'video');
+  }
+
+  @override
+  Future<Map<String, dynamic>> publish({required String stream}) async {
     final result = await methodChannel.invokeMapMethod<String, dynamic>(
-      'publishVideo',
+      'publish',
+      <String, dynamic>{'stream': stream},
     );
     return result ?? {};
   }

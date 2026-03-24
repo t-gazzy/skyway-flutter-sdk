@@ -37,7 +37,7 @@ class RootInfoScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'このワークスペース直下のアプリは sample_app ではありません。',
+                'このワークスペース直下のアプリは SkyWay example app ではありません。',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 16),
@@ -47,7 +47,7 @@ class RootInfoScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                '対象: packages/skyway_flutter/sample_app/lib/main.dart',
+                '対象: packages/skyway_flutter/example/lib/main.dart',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],

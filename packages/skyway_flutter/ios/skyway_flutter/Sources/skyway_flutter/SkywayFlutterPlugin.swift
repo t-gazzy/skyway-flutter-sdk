@@ -124,6 +124,31 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   private weak var remoteVideoView: VideoView?
   private var lastRemoteVideoStream: RemoteVideoStream?
 
+  private func clearRuntimeState(clearDelegates: Bool) {
+    if clearDelegates {
+      if let room = lastJoinedRoom {
+        room.delegate = nil
+      }
+      roomDelegates.removeAll()
+      knownPublicationIdsByRoom.removeAll()
+    }
+
+    if let lastRemoteVideoStream, let remoteVideoView {
+      lastRemoteVideoStream.detach(remoteVideoView)
+    }
+
+    videoSource?.stopCapturing()
+    lastJoinedMember = nil
+    lastJoinedRoom = nil
+    lastRemoteVideoStream = nil
+    audioSource = nil
+    audioStream = nil
+    audioPublication = nil
+    videoSource = nil
+    videoStream = nil
+    videoPublication = nil
+  }
+
   private func startCameraCapture(source: CameraVideoSource, device: AVCaptureDevice) async throws {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
       source.startCapturing(with: device, options: nil) { error in
@@ -140,6 +165,76 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     lastRemoteVideoStream = stream
     guard let remoteVideoView else { return }
     stream.attach(remoteVideoView)
+  }
+
+  private func publishAudio(with member: LocalRoomMember, result: @escaping FlutterResult) {
+    Task {
+      do {
+        let audioSource = MicrophoneAudioSource()
+        let audioStream = audioSource.createStream()
+        let publication = try await member.publish(audioStream, options: nil)
+
+        self.audioSource = audioSource
+        self.audioStream = audioStream
+        self.audioPublication = publication
+
+        result([
+          "publicationId": publication.id,
+          "state": "\(publication.state)",
+          "type": "\(publication.type)",
+        ])
+      } catch {
+        result(FlutterError(code: "PUBLISH_AUDIO_FAILED", message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+
+  private func publishVideo(with member: LocalRoomMember, result: @escaping FlutterResult) {
+    Task {
+      do {
+        let cameraSource = CameraVideoSource.shared()
+        let cameras = CameraVideoSource.supportedCameras()
+        let device = cameras.first(where: { $0.position == .front })
+          ?? cameras.first
+
+        guard let device else {
+          result(FlutterError(code: "CAMERA_NOT_FOUND", message: "No supported camera device", details: nil))
+          return
+        }
+
+        try await startCameraCapture(source: cameraSource, device: device)
+        let stream = cameraSource.createStream()
+        let publication = try await member.publish(stream, options: nil)
+
+        self.videoSource = cameraSource
+        self.videoStream = stream
+        self.videoPublication = publication
+
+        result([
+          "publicationId": publication.id,
+          "state": "\(publication.state)",
+          "type": "\(publication.type)",
+        ])
+      } catch {
+        result(FlutterError(code: "PUBLISH_VIDEO_FAILED", message: error.localizedDescription, details: nil))
+      }
+    }
+  }
+
+  private func publish(stream: String, result: @escaping FlutterResult) {
+    guard let member = lastJoinedMember else {
+      result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+      return
+    }
+
+    switch stream {
+    case "audio":
+      publishAudio(with: member, result: result)
+    case "video":
+      publishVideo(with: member, result: result)
+    default:
+      result(FlutterError(code: "INVALID_ARGUMENT", message: "Unsupported stream: \(stream)", details: nil))
+    }
   }
 
   private func args(_ call: FlutterMethodCall) -> [String: Any]? {
@@ -306,6 +401,13 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     case "isSetup":
       result(Context.isSetup)
 
+    case "dispose":
+      if Context.isSetup {
+        Context.dispose()
+      }
+      clearRuntimeState(clearDelegates: true)
+      result(true)
+
     case "findOrCreateRoom":
       guard
         let args = args(call),
@@ -394,20 +496,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           try await room.leave(member)
           room.delegate = nil
           roomDelegates[room.id] = nil
-          lastJoinedMember = nil
-          lastJoinedRoom = nil
           knownPublicationIdsByRoom[room.id] = nil
-          videoSource?.stopCapturing()
-          if let lastRemoteVideoStream, let remoteVideoView {
-            lastRemoteVideoStream.detach(remoteVideoView)
-          }
-          lastRemoteVideoStream = nil
-          audioSource = nil
-          audioStream = nil
-          audioPublication = nil
-          videoSource = nil
-          videoStream = nil
-          videoPublication = nil
+          clearRuntimeState(clearDelegates: false)
           result(true)
         } catch {
           result(FlutterError(code: "LEAVE_ROOM_FAILED", message: error.localizedDescription, details: nil))
@@ -415,66 +505,20 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
       }
 
     case "publishAudio":
-      guard let member = lastJoinedMember else {
-        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
-        return
-      }
-
-      Task {
-        do {
-          let audioSource = MicrophoneAudioSource()
-          let audioStream = audioSource.createStream()
-          let publication = try await member.publish(audioStream, options: nil)
-
-          self.audioSource = audioSource
-          self.audioStream = audioStream
-          self.audioPublication = publication
-
-          result([
-            "publicationId": publication.id,
-            "state": "\(publication.state)",
-            "type": "\(publication.type)",
-          ])
-        } catch {
-          result(FlutterError(code: "PUBLISH_AUDIO_FAILED", message: error.localizedDescription, details: nil))
-        }
-      }
+      publish(stream: "audio", result: result)
 
     case "publishVideo":
-      guard let member = lastJoinedMember else {
-        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+      publish(stream: "video", result: result)
+
+    case "publish":
+      guard
+        let args = args(call),
+        let stream = nonEmptyString(args, "stream")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "stream is required", details: nil))
         return
       }
-
-      Task {
-        do {
-          let cameraSource = CameraVideoSource.shared()
-          let cameras = CameraVideoSource.supportedCameras()
-          let device = cameras.first(where: { $0.position == .front })
-            ?? cameras.first
-
-          guard let device else {
-            result(FlutterError(code: "CAMERA_NOT_FOUND", message: "No supported camera device", details: nil))
-            return
-          }
-
-          try await startCameraCapture(source: cameraSource, device: device)
-          let stream = cameraSource.createStream()
-          let publication = try await member.publish(stream, options: nil)
-
-          self.videoSource = cameraSource
-          self.videoStream = stream
-          self.videoPublication = publication
-
-          result([
-            "publicationId": publication.id,
-            "state": "\(publication.state)",
-            "type": "\(publication.type)",
-          ])
-        } catch {
-          result(FlutterError(code: "PUBLISH_VIDEO_FAILED", message: error.localizedDescription, details: nil))
-        }
-      }
+      publish(stream: stream, result: result)
 
     case "subscribePublication":
       guard
@@ -527,5 +571,9 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  deinit {
+    clearRuntimeState(clearDelegates: true)
   }
 }

@@ -35,6 +35,10 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
     throw UnimplementedError('isSetup() has not been implemented.');
   }
 
+  Future<bool> dispose() {
+    throw UnimplementedError('dispose() has not been implemented.');
+  }
+
   Future<Map<String, dynamic>> findOrCreateRoom({
     required String name,
     String roomType = 'p2p',
@@ -65,6 +69,10 @@ abstract class SkywayFlutterPlatform extends PlatformInterface {
 
   Future<Map<String, dynamic>> publishVideo() {
     throw UnimplementedError('publishVideo() has not been implemented.');
+  }
+
+  Future<Map<String, dynamic>> publish({required String stream}) {
+    throw UnimplementedError('publish() has not been implemented.');
   }
 
   Future<Map<String, dynamic>> subscribePublication({

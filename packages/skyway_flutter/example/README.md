@@ -1,17 +1,15 @@
-# skyway_flutter_example
+# skyway_flutter_sample_app
 
-Demonstrates how to use the skyway_flutter plugin.
+Manual sample application for `skyway_flutter`.
 
-## Getting Started
+## Purpose
 
-This project is a starting point for a Flutter application.
+- `example/`: manual playground app for interactive verification.
 
-A few resources to get you started if this is your first Flutter project:
+## Run
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter run \
+	--dart-define=SKYWAY_APP_ID=... \
+	--dart-define=SKYWAY_SECRET_KEY=...
+```

@@ -1,0 +1,111 @@
+import 'dart:async';
+
+import 'skyway_flutter_platform_interface.dart';
+import 'room_publication.dart';
+import 'room_subscription.dart';
+
+typedef LocalRoomMemberEventCallback =
+    FutureOr<void> Function(Map<String, dynamic> event);
+
+class LocalRoomMember {
+  LocalRoomMember._({
+    required String roomName,
+    required String roomType,
+    required Map<String, dynamic> raw,
+  }) : _roomName = roomName,
+       _roomType = roomType,
+       _raw = Map<String, dynamic>.from(raw);
+
+  final String _roomName;
+  final String _roomType;
+  final Map<String, dynamic> _raw;
+
+  factory LocalRoomMember.fromMap({
+    required String roomName,
+    required String roomType,
+    required Map<String, dynamic> raw,
+  }) {
+    return LocalRoomMember._(roomName: roomName, roomType: roomType, raw: raw);
+  }
+
+  String get id => _raw['id']?.toString() ?? '';
+
+  String get name => _raw['name']?.toString() ?? '';
+
+  String get metadata => _raw['metadata']?.toString() ?? '';
+
+  String get state => _raw['state']?.toString() ?? '';
+
+  String get side => _raw['side']?.toString() ?? '';
+
+  String get roomId => _raw['roomId']?.toString() ?? '';
+
+  String get roomName => _roomName;
+
+  String get roomType => _roomType;
+
+  bool get isSfu => roomType.toLowerCase() == 'sfu';
+
+  bool get isP2p => roomType.toLowerCase() == 'p2p';
+
+  Map<String, dynamic> toMap() => Map<String, dynamic>.from(_raw);
+
+  Future<RoomPublication> publish({required String stream}) async {
+    final publication = await SkywayFlutterPlatform.instance.publish(
+      stream: stream,
+    );
+    return RoomPublication.fromMap(publication);
+  }
+
+  Future<RoomPublication> publishAudio() => publish(stream: 'audio');
+
+  Future<RoomPublication> publishVideo() => publish(stream: 'video');
+
+  Future<RoomSubscription> subscribe({required String publicationId}) async {
+    final subscription = await SkywayFlutterPlatform.instance
+        .subscribePublication(publicationId: publicationId);
+    return RoomSubscription.fromMap(subscription);
+  }
+
+  Future<RoomPublication> publishSfu({required String stream}) {
+    if (!isSfu) {
+      throw StateError('publishSfu can only be used in sfu room.');
+    }
+    return publish(stream: stream);
+  }
+
+  Future<RoomSubscription> subscribeSfu({required String publicationId}) {
+    if (!isSfu) {
+      throw StateError('subscribeSfu can only be used in sfu room.');
+    }
+    return subscribe(publicationId: publicationId);
+  }
+
+  StreamSubscription<Map<String, dynamic>> addEventListener(
+    LocalRoomMemberEventCallback onEvent,
+  ) {
+    return SkywayFlutterPlatform.instance.roomEvents().listen((event) {
+      if (_isMemberRelatedEvent(event)) {
+        onEvent(event);
+      }
+    });
+  }
+
+  bool _isMemberRelatedEvent(Map<String, dynamic> event) {
+    final data = event['data'];
+    final payload = data is Map
+        ? Map<String, dynamic>.from(data)
+        : Map<String, dynamic>.from(event);
+
+    final publisherId = payload['publisherId']?.toString() ?? '';
+    final subscriberId = payload['subscriberId']?.toString() ?? '';
+    final memberId = payload['memberId']?.toString() ?? '';
+
+    if (publisherId == id || subscriberId == id || memberId == id) {
+      return true;
+    }
+
+    // Some event payloads don't carry member identifiers.
+    return publisherId.isEmpty && subscriberId.isEmpty && memberId.isEmpty;
+  }
+}
