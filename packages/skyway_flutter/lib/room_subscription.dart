@@ -1,3 +1,5 @@
+import 'room_stream.dart';
+
 class RoomSubscription {
   RoomSubscription._(this._raw);
 
@@ -16,6 +18,8 @@ class RoomSubscription {
   String get state => _raw['state']?.toString() ?? '';
 
   String get type => _raw['type']?.toString() ?? '';
+
+  RemoteStream get stream => remoteStreamFromType(type, subscriptionId: id);
 
   Map<String, dynamic> toMap() => Map<String, dynamic>.from(_raw);
 }

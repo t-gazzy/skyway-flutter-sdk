@@ -163,22 +163,32 @@ class SkywayFlutterPlugin :
         bindContextHandler("setOnReconnectSuccessHandler", "contextOnReconnectSuccess")
     }
 
-    private fun attachRemoteVideoIfPossible(subscription: RoomSubscription) {
-        val renderer = remoteVideoRenderer ?: return
+    private fun attachRemoteVideoIfPossible(subscription: RoomSubscription): Boolean {
+        val renderer = remoteVideoRenderer ?: return false
         try {
-            val stream = subscription.javaClass.getMethod("getStream").invoke(subscription) ?: return
+            val stream = subscription.javaClass.getMethod("getStream").invoke(subscription) ?: return false
             val contentType = stream.javaClass.getMethod("getContentType").invoke(stream)
                 ?.toString()
-                ?.lowercase() ?: return
-            if (!contentType.contains("video")) return
+                ?.lowercase() ?: return false
+            if (!contentType.contains("video")) return false
 
             val addRendererMethod = stream.javaClass.methods.firstOrNull {
                 it.name == "addRenderer" && it.parameterTypes.size == 1
-            } ?: return
+            } ?: return false
             addRendererMethod.invoke(stream, renderer)
+            return true
         } catch (_: Exception) {
             // Remote stream or renderer may be unavailable depending on timing.
+            return false
         }
+    }
+
+    private fun findSubscription(subscriptionId: String): RoomSubscription? {
+        val room = observedRoom
+        if (room != null) {
+            room.subscriptions.firstOrNull { it.id == subscriptionId }?.let { return it }
+        }
+        return lastJoinedMember?.subscriptions?.firstOrNull { it.id == subscriptionId }
     }
 
     private fun publishAudio(member: LocalRoomMember, result: Result) {
@@ -396,6 +406,7 @@ class SkywayFlutterPlugin :
             "state" to subscription.state.name.lowercase(),
             "publicationId" to subscription.publication.id,
             "subscriberId" to subscription.subscriber?.id,
+            "type" to subscription.publication.type.name.lowercase(),
         )
     }
 
@@ -699,6 +710,20 @@ class SkywayFlutterPlugin :
                 runAsync("UNSUBSCRIBE_PUBLICATION_FAILED", result) {
                     unsubscribePublication(member, subscriptionId)
                     true
+                }
+            }
+
+            "attachRemoteVideoStream" -> {
+                val subscriptionId = call.argument<String>("subscriptionId")
+                if (subscriptionId.isNullOrBlank()) {
+                    result.error("INVALID_ARGUMENT", "subscriptionId is required", null)
+                    return
+                }
+
+                runAsync("ATTACH_REMOTE_VIDEO_STREAM_FAILED", result) {
+                    val subscription = findSubscription(subscriptionId)
+                        ?: throw Exception("Subscription not found: $subscriptionId")
+                    attachRemoteVideoIfPossible(subscription)
                 }
             }
 

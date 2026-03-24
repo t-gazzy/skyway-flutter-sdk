@@ -323,6 +323,11 @@ class _RoomScreenState extends State<RoomScreen> {
         }
         _subscriptions[publicationId] = {...subscriptionData};
       });
+
+      final stream = sub.stream;
+      if (stream is RemoteVideoStream) {
+        await stream.attach();
+      }
     } on PlatformException catch (e) {
       _showToast('Subscribe 失敗: ${e.message ?? e.code}');
     } catch (e) {

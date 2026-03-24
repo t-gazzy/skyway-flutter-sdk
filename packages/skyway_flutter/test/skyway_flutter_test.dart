@@ -118,6 +118,7 @@ class MockSkywayFlutterPlatform
     'state': 'subscribed',
     'publicationId': publicationId,
     'subscriberId': 'mock-member-id',
+    'type': 'audio',
   });
 
   @override
@@ -126,6 +127,10 @@ class MockSkywayFlutterPlatform
 
   @override
   Future<bool> unsubscribePublication({required String subscriptionId}) =>
+      Future.value(subscriptionId.isNotEmpty);
+
+  @override
+  Future<bool> attachRemoteVideoStream({required String subscriptionId}) =>
       Future.value(subscriptionId.isNotEmpty);
 
   @override
@@ -279,6 +284,7 @@ void main() {
     );
     expect(publication.id, 'mock-publication-id');
     expect(publication.type, 'audio');
+    expect(publication.stream.isAudio, true);
 
     final subscription = await member.subscribe(
       publicationId: 'mock-publication-id',
@@ -287,6 +293,7 @@ void main() {
     expect(subscription.state, 'subscribed');
     expect(subscription.publicationId, 'mock-publication-id');
     expect(subscription.subscriberId, 'mock-member-id');
+    expect(subscription.stream.isAudio, true);
 
     final unpublished = await member.unpublish(publicationId: publication.id);
     expect(unpublished, true);

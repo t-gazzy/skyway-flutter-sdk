@@ -151,6 +151,13 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   }
 
   @override
+  Future<bool> attachRemoteVideoStream({required String subscriptionId}) {
+    return _invokeBool('attachRemoteVideoStream', <String, dynamic>{
+      'subscriptionId': subscriptionId,
+    });
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> listPublications() async {
     final result = await methodChannel.invokeListMethod<dynamic>(
       'listPublications',

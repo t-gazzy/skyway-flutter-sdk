@@ -189,6 +189,18 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     stream.attach(remoteVideoView)
   }
 
+  private func attachRemoteVideoStream(subscriptionId: String) -> Bool {
+    guard let room = lastJoinedRoom else { return false }
+    guard let subscription = room.subscriptions.first(where: { $0.id == subscriptionId }) else {
+      return false
+    }
+    guard let remoteVideoStream = subscription.stream as? RemoteVideoStream else {
+      return false
+    }
+    attachRemoteVideoIfAvailable(remoteVideoStream)
+    return true
+  }
+
   private func publishAudio(with member: LocalRoomMember, result: @escaping FlutterResult) {
     Task {
       do {
@@ -356,11 +368,13 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   private func subscriptionSnapshot(_ subscription: RoomSubscription) -> [String: Any] {
+    let publicationType = subscription.publication.map { "\($0.type)" }
     [
       "id": subscription.id,
       "state": "\(subscription.state)",
       "publicationId": nullable(subscription.publication?.id),
       "subscriberId": nullable(subscription.subscriber?.id),
+      "type": nullable(publicationType),
     ]
   }
 
@@ -656,6 +670,17 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           result(FlutterError(code: "UNSUBSCRIBE_PUBLICATION_FAILED", message: error.localizedDescription, details: nil))
         }
       }
+
+    case "attachRemoteVideoStream":
+      guard
+        let args = args(call),
+        let subscriptionId = nonEmptyString(args, "subscriptionId")
+      else {
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "subscriptionId is required", details: nil))
+        return
+      }
+
+      result(attachRemoteVideoStream(subscriptionId: subscriptionId))
 
     case "listPublications":
       guard let member = lastJoinedMember, let room = lastJoinedRoom else {

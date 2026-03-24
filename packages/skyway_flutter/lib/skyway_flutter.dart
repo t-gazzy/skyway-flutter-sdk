@@ -5,4 +5,5 @@ export 'p2p_room.dart';
 export 'room.dart';
 export 'room_publication.dart';
 export 'room_subscription.dart';
+export 'room_stream.dart';
 export 'sfu_room.dart';
