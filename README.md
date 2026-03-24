@@ -8,6 +8,7 @@ SkyWay iOS/Android-SDK を Flutter に非公式に対応させた SDK です。 
 
 dependencies:
 	skyway_flutter:
+        url: https://github.com/t-gazzy/skyway-flutter-sdk.git
 		path: packages/skyway_flutter
 ```
 
