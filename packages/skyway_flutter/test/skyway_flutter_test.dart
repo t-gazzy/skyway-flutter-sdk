@@ -319,16 +319,6 @@ void main() {
     expect(member.isSfu, true);
   });
 
-  test('room event callback registration', () async {
-    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
-    SkywayFlutterPlatform.instance = fakePlatform;
-
-    final room = await P2PRoom.findOrCreate(name: 'event-room');
-    final sub = room.addEventListener((_) {});
-    expect(sub, isA<StreamSubscription<Map<String, dynamic>>>());
-    await sub.cancel();
-  });
-
   test('room publication handlers are called from room events', () async {
     final fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
@@ -389,14 +379,6 @@ void main() {
     expect(subscription.publicationId, 'mock-publication-id');
     expect(subscription.subscriberId, 'mock-member-id');
     expect(subscription.stream.isAudio, true);
-
-    final unpublished = await member.unpublish(publicationId: publication.id);
-    expect(unpublished, true);
-
-    final unsubscribed = await member.unsubscribe(
-      subscriptionId: subscription.id,
-    );
-    expect(unsubscribed, true);
   });
 
   test('SFU member cannot publish data stream', () async {

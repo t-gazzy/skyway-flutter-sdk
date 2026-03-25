@@ -133,13 +133,13 @@ class Room {
     );
   }
 
-  Stream<Map<String, dynamic>> events() =>
+  Stream<Map<String, dynamic>> _events() =>
       SkywayFlutterPlatform.instance.roomEvents();
 
-  StreamSubscription<Map<String, dynamic>> addEventListener(
+  StreamSubscription<Map<String, dynamic>> _addEventListener(
     RoomEventCallback onEvent,
   ) {
-    return events().listen((event) {
+    return _events().listen((event) {
       if (_isRoomEvent(event)) {
         final result = onEvent(event);
         if (result is Future<void>) {
@@ -160,7 +160,7 @@ class Room {
 
   void _syncHandlerSubscription() {
     if (_hasAnyHandler) {
-      _handlerSubscription ??= addEventListener(_dispatchEventToHandlers);
+      _handlerSubscription ??= _addEventListener(_dispatchEventToHandlers);
       return;
     }
 

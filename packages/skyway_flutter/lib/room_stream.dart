@@ -61,7 +61,7 @@ class RemoteDataStream extends RemoteStream {
 
   void _syncHandlerSubscription() {
     if (_onDataHandler != null) {
-      _handlerSubscription ??= addEventListener((data) {
+      _handlerSubscription ??= _addEventListener((data) {
         final result = _onDataHandler?.call(data);
         if (result is Future<void>) {
           unawaited(result);
@@ -77,7 +77,7 @@ class RemoteDataStream extends RemoteStream {
     }
   }
 
-  StreamSubscription<Map<String, dynamic>> addEventListener(
+  StreamSubscription<Map<String, dynamic>> _addEventListener(
     RemoteDataStreamEventCallback onData,
   ) {
     return SkywayFlutterPlatform.instance.roomEvents().listen((event) {

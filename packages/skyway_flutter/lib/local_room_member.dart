@@ -1,12 +1,7 @@
-import 'dart:async';
-
 import 'local_stream.dart';
 import 'skyway_flutter_platform_interface.dart';
 import 'room_publication.dart';
 import 'room_subscription.dart';
-
-typedef LocalRoomMemberEventCallback =
-    FutureOr<void> Function(Map<String, dynamic> event);
 
 class LocalRoomMember {
   LocalRoomMember._({
@@ -70,7 +65,9 @@ class LocalRoomMember {
 
   Future<RoomPublication> publish({required LocalStream stream}) async {
     if (isSfu && stream.type.toLowerCase() == 'data') {
-      throw UnsupportedError('Data stream publish is not supported in SFU room.');
+      throw UnsupportedError(
+        'Data stream publish is not supported in SFU room.',
+      );
     }
     final publication = await SkywayFlutterPlatform.instance.publish(
       stream: stream,
@@ -79,22 +76,12 @@ class LocalRoomMember {
     return RoomPublication.fromMap(publication);
   }
 
-  Future<RoomPublication> publishAudio() {
-    const source = MicrophoneSource();
-    return publish(stream: source.createStream());
-  }
-
-  Future<RoomPublication> publishVideo() {
-    const source = CameraSource();
-    return publish(stream: source.createStream());
-  }
-
   Future<RoomSubscription> subscribe({required String publicationId}) async {
     final subscription = await SkywayFlutterPlatform.instance
         .subscribePublication(publicationId: publicationId, memberId: id);
     return RoomSubscription.fromMap(subscription);
   }
-
+  
   Future<bool> unpublish({required String publicationId}) {
     return SkywayFlutterPlatform.instance.unpublishPublication(
       publicationId: publicationId,
@@ -107,48 +94,6 @@ class LocalRoomMember {
       subscriptionId: subscriptionId,
       memberId: id,
     );
-  }
-
-  Future<RoomPublication> publishSfu({required LocalStream stream}) {
-    if (this is LocalSFURoomMember) {
-      return publish(stream: stream);
-    }
-    throw StateError('publishSfu can only be used in sfu room.');
-  }
-
-  Future<RoomSubscription> subscribeSfu({required String publicationId}) {
-    if (this is LocalSFURoomMember) {
-      return subscribe(publicationId: publicationId);
-    }
-    throw StateError('subscribeSfu can only be used in sfu room.');
-  }
-
-  StreamSubscription<Map<String, dynamic>> addEventListener(
-    LocalRoomMemberEventCallback onEvent,
-  ) {
-    return SkywayFlutterPlatform.instance.roomEvents().listen((event) {
-      if (_isMemberRelatedEvent(event)) {
-        onEvent(event);
-      }
-    });
-  }
-
-  bool _isMemberRelatedEvent(Map<String, dynamic> event) {
-    final data = event['data'];
-    final payload = data is Map
-        ? Map<String, dynamic>.from(data)
-        : Map<String, dynamic>.from(event);
-
-    final publisherId = payload['publisherId']?.toString() ?? '';
-    final subscriberId = payload['subscriberId']?.toString() ?? '';
-    final memberId = payload['memberId']?.toString() ?? '';
-
-    if (publisherId == id || subscriberId == id || memberId == id) {
-      return true;
-    }
-
-    // Some event payloads don't carry member identifiers.
-    return publisherId.isEmpty && subscriberId.isEmpty && memberId.isEmpty;
   }
 }
 
