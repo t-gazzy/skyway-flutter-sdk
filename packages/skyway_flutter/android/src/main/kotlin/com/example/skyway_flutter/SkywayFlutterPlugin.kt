@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.view.View
 import com.ntt.skyway.core.SkyWayContext
 import com.ntt.skyway.core.content.local.LocalStream
@@ -29,6 +30,8 @@ import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 import androidx.core.content.ContextCompat
+import java.lang.reflect.Proxy
+import java.nio.ByteBuffer
 
 /** SkywayFlutterPlugin */
 class SkywayFlutterPlugin :
@@ -81,6 +84,7 @@ class SkywayFlutterPlugin :
     private var videoPublication: RoomPublication? = null
     private var remoteVideoRenderer: SurfaceViewRenderer? = null
     private val localDataStreamsById = mutableMapOf<String, Any>()
+    private val localDataWritersById = mutableMapOf<String, Any>()
     private val boundRemoteDataSubscriptions = mutableSetOf<String>()
     private val knownPublicationIds = mutableSetOf<String>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -98,6 +102,7 @@ class SkywayFlutterPlugin :
         videoPublication = null
         remoteVideoRenderer = null
         localDataStreamsById.clear()
+        localDataWritersById.clear()
         boundRemoteDataSubscriptions.clear()
     }
 
@@ -201,37 +206,112 @@ class SkywayFlutterPlugin :
         }
         val stream = runCatching {
             subscription.javaClass.getMethod("getStream").invoke(subscription)
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            boundRemoteDataSubscriptions.remove(subscription.id)
+            return
+        }
 
         val contentType = runCatching {
             stream.javaClass.getMethod("getContentType").invoke(stream)?.toString()?.lowercase()
-        }.getOrNull() ?: return
+        }.getOrNull() ?: run {
+            boundRemoteDataSubscriptions.remove(subscription.id)
+            return
+        }
         if (!contentType.contains("data")) {
             return
         }
 
-        val setter = stream.javaClass.methods.firstOrNull {
+        val setters = stream.javaClass.methods.filter {
             it.name in setOf("setOnDataHandler", "setOnStringHandler", "setOnMessageHandler") &&
-                it.parameterCount == 1 &&
-                it.parameterTypes.firstOrNull()?.name?.contains("Function1") == true
-        } ?: return
+                it.parameterCount == 1
+        }
+        if (setters.isEmpty()) {
+            boundRemoteDataSubscriptions.remove(subscription.id)
+            return
+        }
 
-        val callback = object : kotlin.jvm.functions.Function1<Any?, Unit> {
-            override fun invoke(raw: Any?) {
-                emitRoomEvent(
-                    "roomDataStreamDidReceive",
-                    room,
-                    mapOf(
-                        "subscriptionId" to subscription.id,
-                        "data" to extractErrorMessage(raw),
-                    ),
-                )
+        val emitData: (Any?) -> Unit = { raw ->
+            emitRoomEvent(
+                "roomDataStreamDidReceive",
+                room,
+                mapOf(
+                    "subscriptionId" to subscription.id,
+                    "data" to extractDataMessage(raw),
+                ),
+            )
+        }
+
+        for (setter in setters) {
+            val callbackType = setter.parameterTypes.firstOrNull() ?: continue
+            val callback: Any = when {
+                callbackType.name.contains("Function1") -> {
+                    object : kotlin.jvm.functions.Function1<Any?, Unit> {
+                        override fun invoke(raw: Any?) {
+                            emitData(raw)
+                        }
+                    }
+                }
+
+                callbackType.name.contains("Function2") -> {
+                    object : kotlin.jvm.functions.Function2<Any?, Any?, Unit> {
+                        override fun invoke(arg1: Any?, arg2: Any?) {
+                            emitData(arg2 ?: arg1)
+                        }
+                    }
+                }
+
+                callbackType.isInterface -> {
+                    Proxy.newProxyInstance(
+                        callbackType.classLoader,
+                        arrayOf(callbackType),
+                    ) { _, method, args ->
+                        if (method?.name !in setOf("toString", "hashCode", "equals")) {
+                            emitData(args?.lastOrNull { it != null })
+                        }
+                        null
+                    }
+                }
+
+                else -> continue
+            }
+
+            val bound = runCatching {
+                setter.invoke(stream, callback)
+                true
+            }.getOrDefault(false)
+            if (bound) {
+                return
             }
         }
 
-        runCatching {
-            setter.invoke(stream, callback)
+        boundRemoteDataSubscriptions.remove(subscription.id)
+    }
+
+    private fun extractDataMessage(raw: Any?): String {
+        if (raw == null) {
+            return ""
         }
+        if (raw is String) {
+            return raw
+        }
+        if (raw is ByteArray) {
+            val text = raw.toString(Charsets.UTF_8)
+            if (text.isNotEmpty()) {
+                return text
+            }
+            return Base64.encodeToString(raw, Base64.NO_WRAP)
+        }
+        if (raw is ByteBuffer) {
+            val copy = raw.duplicate()
+            val bytes = ByteArray(copy.remaining())
+            copy.get(bytes)
+            val text = bytes.toString(Charsets.UTF_8)
+            if (text.isNotEmpty()) {
+                return text
+            }
+            return Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }
+        return extractErrorMessage(raw)
     }
 
     private fun findSubscription(subscriptionId: String): RoomSubscription? {
@@ -303,7 +383,12 @@ class SkywayFlutterPlugin :
         }
     }
 
-    private fun createLocalDataStream(): LocalStream {
+    private data class LocalDataStreamBundle(
+        val stream: LocalStream,
+        val writer: Any,
+    )
+
+    private fun createLocalDataStream(): LocalDataStreamBundle {
         val sourceClassCandidates = listOf(
             "com.ntt.skyway.core.content.local.source.DataSource",
             "com.ntt.skyway.core.content.local.source.StringDataSource",
@@ -314,10 +399,14 @@ class SkywayFlutterPlugin :
             val stream = runCatching {
                 val sourceClass = Class.forName(className)
                 val source = sourceClass.getDeclaredConstructor().newInstance()
-                sourceClass.getMethod("createStream").invoke(source)
+                val created = sourceClass.getMethod("createStream").invoke(source)
+                Pair(created, source)
             }.getOrNull()
-            if (stream is LocalStream) {
-                return stream
+            if (stream?.first is LocalStream && stream.second != null) {
+                return LocalDataStreamBundle(
+                    stream = stream.first as LocalStream,
+                    writer = stream.second,
+                )
             }
         }
 
@@ -332,7 +421,7 @@ class SkywayFlutterPlugin :
                 streamClass.getDeclaredConstructor().newInstance()
             }.getOrNull()
             if (stream is LocalStream) {
-                return stream
+                return LocalDataStreamBundle(stream = stream, writer = stream)
             }
         }
 
@@ -341,12 +430,13 @@ class SkywayFlutterPlugin :
 
     private fun publishData(member: LocalRoomMember, streamId: String?, result: Result) {
         runAsync("PUBLISH_DATA_FAILED", result) {
-            val stream = createLocalDataStream()
-            val publication = member.publish(stream)
+            val bundle = createLocalDataStream()
+            val publication = member.publish(bundle.stream)
                 ?: throw Exception("Publication is null")
 
             if (!streamId.isNullOrBlank()) {
-                localDataStreamsById[streamId] = stream
+                localDataStreamsById[streamId] = bundle.stream
+                localDataWritersById[streamId] = bundle.writer
             }
 
             mapOf(
@@ -417,13 +507,42 @@ class SkywayFlutterPlugin :
 
     private fun writeToLocalDataStream(streamId: String, data: String): Boolean {
         val stream = localDataStreamsById[streamId] ?: return false
-        val method = stream.javaClass.methods.firstOrNull {
-            it.name in setOf("writeString", "write") &&
-                it.parameterCount == 1 &&
-                it.parameterTypes[0] == String::class.java
-        } ?: return false
-        method.invoke(stream, data)
-        return true
+        val writer = localDataWritersById[streamId] ?: stream
+        if (invokeDataWrite(writer, data)) {
+            return true
+        }
+        if (writer !== stream && invokeDataWrite(stream, data)) {
+            return true
+        }
+        return false
+    }
+
+    private fun invokeDataWrite(target: Any, data: String): Boolean {
+        val bytes = data.toByteArray(Charsets.UTF_8)
+        val byteBuffer = ByteBuffer.wrap(bytes)
+        val methodNames = setOf("writeString", "write", "send", "sendString", "writeData")
+
+        val methods = target.javaClass.methods.filter {
+            it.name in methodNames && it.parameterCount == 1
+        }
+        for (method in methods) {
+            val parameterType = method.parameterTypes.firstOrNull() ?: continue
+            val argument: Any = when {
+                parameterType == String::class.java -> data
+                parameterType == ByteArray::class.java -> bytes
+                parameterType.name == "java.nio.ByteBuffer" -> byteBuffer
+                else -> continue
+            }
+
+            val ok = runCatching {
+                method.invoke(target, argument)
+                true
+            }.getOrDefault(false)
+            if (ok) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun invokeMemberActionWithSingleArg(
@@ -561,13 +680,46 @@ class SkywayFlutterPlugin :
         )
     }
 
+    private fun normalizeStreamType(raw: String?): String? {
+        val value = raw?.trim()?.lowercase() ?: return null
+        if (value.isEmpty()) return null
+        return when {
+            value.contains("audio") -> "audio"
+            value.contains("video") -> "video"
+            value.contains("data") -> "data"
+            Regex("rawvalue:\\s*0").containsMatchIn(value) -> "audio"
+            Regex("rawvalue:\\s*1").containsMatchIn(value) -> "data"
+            Regex("rawvalue:\\s*2").containsMatchIn(value) -> "video"
+            else -> value
+        }
+    }
+
+    private fun resolveSubscriptionType(subscription: RoomSubscription): String {
+        val streamType = runCatching {
+            val stream = subscription.javaClass.getMethod("getStream").invoke(subscription)
+            val contentType = stream?.javaClass
+                ?.getMethod("getContentType")
+                ?.invoke(stream)
+                ?.toString()
+            normalizeStreamType(contentType)
+        }.getOrNull()
+        if (!streamType.isNullOrBlank()) {
+            return streamType
+        }
+
+        val publicationType = normalizeStreamType(
+            runCatching { subscription.publication.type.name }.getOrNull(),
+        )
+        return publicationType ?: "unknown"
+    }
+
     private fun subscriptionSnapshot(subscription: RoomSubscription): Map<String, Any?> {
         return mapOf(
             "id" to subscription.id,
             "state" to subscription.state.name.lowercase(),
             "publicationId" to subscription.publication.id,
             "subscriberId" to subscription.subscriber?.id,
-            "type" to subscription.publication.type.name.lowercase(),
+            "type" to resolveSubscriptionType(subscription),
         )
     }
 
