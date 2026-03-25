@@ -94,6 +94,7 @@ class RemoteDataStream extends RemoteStream {
       final subscriptionIdFromEvent =
           payload['subscriptionId']?.toString() ?? '';
       if (subscriptionId.isNotEmpty &&
+          subscriptionIdFromEvent.isNotEmpty &&
           subscriptionId != subscriptionIdFromEvent) {
         return;
       }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:skyway_flutter/skyway_flutter.dart';
 
 void main() {
@@ -271,6 +272,20 @@ class _RoomScreenState extends State<RoomScreen> {
 
   String get _myMemberId => widget.localMember.id;
 
+  bool get _isSfuRoom => widget.localMember.isSfu;
+
+  Future<bool> _ensureAndroidMediaPermissions() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return true;
+    }
+
+    final statuses = await [Permission.microphone, Permission.camera].request();
+
+    final micGranted = statuses[Permission.microphone]?.isGranted ?? false;
+    final cameraGranted = statuses[Permission.camera]?.isGranted ?? false;
+    return micGranted && cameraGranted;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -383,6 +398,10 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _publishData() async {
+    if (_isSfuRoom) {
+      _showToast('SFU Room では Data publish は利用できません');
+      return;
+    }
     setState(() => _isPublishingData = true);
     try {
       final dataStream = _localDataStream ?? LocalDataStream();
@@ -447,6 +466,11 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _publishAudio() async {
     setState(() => _isPublishingAudio = true);
     try {
+      final granted = await _ensureAndroidMediaPermissions();
+      if (!granted) {
+        _showToast('マイク/カメラ権限を許可してください');
+        return;
+      }
       const source = MicrophoneSource();
       final stream = source.createStream();
       final pub = await widget.localMember.publish(stream: stream);
@@ -470,6 +494,11 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _publishVideo() async {
     setState(() => _isPublishingVideo = true);
     try {
+      final granted = await _ensureAndroidMediaPermissions();
+      if (!granted) {
+        _showToast('マイク/カメラ権限を許可してください');
+        return;
+      }
       const source = CameraSource();
       final stream = source.createStream();
       final pub = await widget.localMember.publish(stream: stream);
@@ -602,7 +631,9 @@ class _RoomScreenState extends State<RoomScreen> {
                 Expanded(
                   child: FilledButton.icon(
                     onPressed:
-                        (_myDataPublication == null && !_isPublishingData)
+                        (!_isSfuRoom &&
+                            _myDataPublication == null &&
+                            !_isPublishingData)
                         ? _publishData
                         : null,
                     icon: _isPublishingData
@@ -615,7 +646,9 @@ class _RoomScreenState extends State<RoomScreen> {
                           )
                         : const Icon(Icons.chat),
                     label: Text(
-                      _myDataPublication != null ? 'Data 配信中' : 'Data',
+                      _isSfuRoom
+                          ? 'Data (SFU不可)'
+                          : (_myDataPublication != null ? 'Data 配信中' : 'Data'),
                     ),
                   ),
                 ),

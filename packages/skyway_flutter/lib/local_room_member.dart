@@ -69,6 +69,9 @@ class LocalRoomMember {
   Map<String, dynamic> toMap() => Map<String, dynamic>.from(_raw);
 
   Future<RoomPublication> publish({required LocalStream stream}) async {
+    if (isSfu && stream.type.toLowerCase() == 'data') {
+      throw UnsupportedError('Data stream publish is not supported in SFU room.');
+    }
     final publication = await SkywayFlutterPlatform.instance.publish(
       stream: stream,
       memberId: id,

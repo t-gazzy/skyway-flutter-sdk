@@ -399,6 +399,19 @@ void main() {
     expect(unsubscribed, true);
   });
 
+  test('SFU member cannot publish data stream', () async {
+    final fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final room = await SFURoom.findOrCreate(name: 'sfu-room');
+    final member = await room.join();
+
+    expect(
+      () => member.publish(stream: LocalDataStream()),
+      throwsA(isA<UnsupportedError>()),
+    );
+  });
+
   test('Room.listPublications returns RoomPublication objects', () async {
     MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
     SkywayFlutterPlatform.instance = fakePlatform;
@@ -434,4 +447,32 @@ void main() {
 
     stream.onDataHandler = null;
   });
+
+  test(
+    'RemoteDataStream onDataHandler accepts event without subscriptionId',
+    () async {
+      final fakePlatform = MockSkywayFlutterPlatform();
+      SkywayFlutterPlatform.instance = fakePlatform;
+
+      final stream =
+          remoteStreamFromType('data', subscriptionId: 'sub-1')
+              as RemoteDataStream;
+
+      String? received;
+      stream.onDataHandler = (data) {
+        received = data;
+      };
+
+      fakePlatform.emitRoomEvent(
+        'roomDataStreamDidReceive',
+        data: {'data': 'hello-without-sub-id'},
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(received, 'hello-without-sub-id');
+
+      stream.onDataHandler = null;
+    },
+  );
 }

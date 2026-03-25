@@ -1,6 +1,8 @@
 package com.example.skyway_flutter
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -26,6 +28,7 @@ import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
+import androidx.core.content.ContextCompat
 
 /** SkywayFlutterPlugin */
 class SkywayFlutterPlugin :
@@ -248,6 +251,7 @@ class SkywayFlutterPlugin :
 
     private fun publishAudio(member: LocalRoomMember, result: Result) {
         runAsync("PUBLISH_AUDIO_FAILED", result) {
+            ensurePermissionGranted(Manifest.permission.RECORD_AUDIO, "Microphone")
             try {
                 val sourceClass = Class.forName("com.ntt.skyway.core.content.local.source.AudioSource")
                 val sourceConstructor = sourceClass.getDeclaredConstructor()
@@ -277,6 +281,7 @@ class SkywayFlutterPlugin :
 
     private fun publishVideo(member: LocalRoomMember, result: Result) {
         runAsync("PUBLISH_VIDEO_FAILED", result) {
+            ensurePermissionGranted(Manifest.permission.CAMERA, "Camera")
             val device = CameraSource.getFrontCameras(applicationContext).firstOrNull()
                 ?: throw Exception("No front camera available")
 
@@ -364,6 +369,16 @@ class SkywayFlutterPlugin :
             "video" -> publishVideo(member, result)
             "data" -> publishData(member, streamId, result)
             else -> result.error("INVALID_ARGUMENT", "Unsupported stream: $stream", null)
+        }
+    }
+
+    private fun ensurePermissionGranted(permission: String, label: String) {
+        val granted = ContextCompat.checkSelfPermission(
+            applicationContext,
+            permission,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            throw Exception("$label permission is not granted")
         }
     }
 
