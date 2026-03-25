@@ -3,7 +3,7 @@ import 'skyway_flutter_platform_interface.dart';
 import 'local_room_member.dart';
 
 class P2PRoom extends Room {
-  P2PRoom._(Map<String, dynamic> raw) : super.base(raw);
+  P2PRoom._(super.raw) : super.base();
 
   factory P2PRoom.fromMap(Map<String, dynamic> raw) {
     return P2PRoom._(raw);

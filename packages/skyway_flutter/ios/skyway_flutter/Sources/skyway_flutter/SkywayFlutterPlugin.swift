@@ -836,12 +836,11 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
       }
 
     case "listPublications":
-      guard let member = lastJoinedMember, let room = lastJoinedRoom else {
+      guard let room = lastJoinedRoom else {
         result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
         return
       }
 
-      _ = member
       let publications: [[String: Any]] = room.publications.map { publication in
         [
           "publicationId": publication.id,

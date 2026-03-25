@@ -163,14 +163,4 @@ class LocalSFURoomMember extends LocalRoomMember {
     required super.roomType,
     required super.raw,
   }) : super._();
-
-  @override
-  Future<RoomPublication> publishSfu({required LocalStream stream}) {
-    return publish(stream: stream);
-  }
-
-  @override
-  Future<RoomSubscription> subscribeSfu({required String publicationId}) {
-    return subscribe(publicationId: publicationId);
-  }
 }

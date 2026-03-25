@@ -3,7 +3,7 @@ import 'skyway_flutter_platform_interface.dart';
 import 'local_room_member.dart';
 
 class SFURoom extends Room {
-  SFURoom._(Map<String, dynamic> raw) : super.base(raw);
+  SFURoom._(super.raw) : super.base();
 
   factory SFURoom.fromMap(Map<String, dynamic> raw) {
     return SFURoom._(raw);
