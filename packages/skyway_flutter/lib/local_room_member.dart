@@ -26,7 +26,24 @@ class LocalRoomMember {
     required String roomType,
     required Map<String, dynamic> raw,
   }) {
-    return LocalRoomMember._(roomName: roomName, roomType: roomType, raw: raw);
+    final normalizedType = _normalizeRoomType(roomType);
+    if (normalizedType.contains('sfu')) {
+      return LocalSFURoomMember._(
+        roomName: roomName,
+        roomType: 'sfu',
+        raw: raw,
+      );
+    }
+    return LocalP2PRoomMember._(roomName: roomName, roomType: 'p2p', raw: raw);
+  }
+
+  static String _normalizeRoomType(String rawRoomType) {
+    final value = rawRoomType.toLowerCase();
+    if (value.contains('sfu')) return 'sfu';
+    if (value.contains('p2p')) return 'p2p';
+    if (RegExp(r'rawvalue:\s*1').hasMatch(value)) return 'sfu';
+    if (RegExp(r'rawvalue:\s*0').hasMatch(value)) return 'p2p';
+    return value;
   }
 
   String get id => _raw['id']?.toString() ?? '';
@@ -54,6 +71,7 @@ class LocalRoomMember {
   Future<RoomPublication> publish({required LocalStream stream}) async {
     final publication = await SkywayFlutterPlatform.instance.publish(
       stream: stream,
+      memberId: id,
     );
     return RoomPublication.fromMap(publication);
   }
@@ -70,34 +88,36 @@ class LocalRoomMember {
 
   Future<RoomSubscription> subscribe({required String publicationId}) async {
     final subscription = await SkywayFlutterPlatform.instance
-        .subscribePublication(publicationId: publicationId);
+        .subscribePublication(publicationId: publicationId, memberId: id);
     return RoomSubscription.fromMap(subscription);
   }
 
   Future<bool> unpublish({required String publicationId}) {
     return SkywayFlutterPlatform.instance.unpublishPublication(
       publicationId: publicationId,
+      memberId: id,
     );
   }
 
   Future<bool> unsubscribe({required String subscriptionId}) {
     return SkywayFlutterPlatform.instance.unsubscribePublication(
       subscriptionId: subscriptionId,
+      memberId: id,
     );
   }
 
   Future<RoomPublication> publishSfu({required LocalStream stream}) {
-    if (!isSfu) {
-      throw StateError('publishSfu can only be used in sfu room.');
+    if (this is LocalSFURoomMember) {
+      return publish(stream: stream);
     }
-    return publish(stream: stream);
+    throw StateError('publishSfu can only be used in sfu room.');
   }
 
   Future<RoomSubscription> subscribeSfu({required String publicationId}) {
-    if (!isSfu) {
-      throw StateError('subscribeSfu can only be used in sfu room.');
+    if (this is LocalSFURoomMember) {
+      return subscribe(publicationId: publicationId);
     }
-    return subscribe(publicationId: publicationId);
+    throw StateError('subscribeSfu can only be used in sfu room.');
   }
 
   StreamSubscription<Map<String, dynamic>> addEventListener(
@@ -126,5 +146,31 @@ class LocalRoomMember {
 
     // Some event payloads don't carry member identifiers.
     return publisherId.isEmpty && subscriberId.isEmpty && memberId.isEmpty;
+  }
+}
+
+class LocalP2PRoomMember extends LocalRoomMember {
+  LocalP2PRoomMember._({
+    required super.roomName,
+    required super.roomType,
+    required super.raw,
+  }) : super._();
+}
+
+class LocalSFURoomMember extends LocalRoomMember {
+  LocalSFURoomMember._({
+    required super.roomName,
+    required super.roomType,
+    required super.raw,
+  }) : super._();
+
+  @override
+  Future<RoomPublication> publishSfu({required LocalStream stream}) {
+    return publish(stream: stream);
+  }
+
+  @override
+  Future<RoomSubscription> subscribeSfu({required String publicationId}) {
+    return subscribe(publicationId: publicationId);
   }
 }

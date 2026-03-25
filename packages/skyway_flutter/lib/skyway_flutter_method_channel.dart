@@ -117,10 +117,13 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   }
 
   @override
-  Future<Map<String, dynamic>> publish({required LocalStream stream}) async {
+  Future<Map<String, dynamic>> publish({
+    required LocalStream stream,
+    String? memberId,
+  }) async {
     final result = await methodChannel.invokeMapMethod<String, dynamic>(
       'publish',
-      <String, dynamic>{'stream': stream.toMap()},
+      <String, dynamic>{'stream': stream.toMap(), 'memberId': memberId},
     );
     return result ?? {};
   }
@@ -128,25 +131,34 @@ class MethodChannelSkywayFlutter extends SkywayFlutterPlatform {
   @override
   Future<Map<String, dynamic>> subscribePublication({
     required String publicationId,
+    String? memberId,
   }) async {
     final result = await methodChannel.invokeMapMethod<String, dynamic>(
       'subscribePublication',
-      <String, dynamic>{'publicationId': publicationId},
+      <String, dynamic>{'publicationId': publicationId, 'memberId': memberId},
     );
     return result ?? {};
   }
 
   @override
-  Future<bool> unpublishPublication({required String publicationId}) {
+  Future<bool> unpublishPublication({
+    required String publicationId,
+    String? memberId,
+  }) {
     return _invokeBool('unpublishPublication', <String, dynamic>{
       'publicationId': publicationId,
+      'memberId': memberId,
     });
   }
 
   @override
-  Future<bool> unsubscribePublication({required String subscriptionId}) {
+  Future<bool> unsubscribePublication({
+    required String subscriptionId,
+    String? memberId,
+  }) {
     return _invokeBool('unsubscribePublication', <String, dynamic>{
       'subscriptionId': subscriptionId,
+      'memberId': memberId,
     });
   }
 

@@ -139,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final canJoin = !_isJoining;
     return Scaffold(
       appBar: AppBar(title: const Text('SkyWay Sample App')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,6 +261,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _isSendingData = false;
   bool _isSyncingPublications = false;
   final Set<String> _myPublicationIds = {};
+  final Set<String> _subscribingPublicationIds = {};
   final TextEditingController _dataMessageController = TextEditingController();
   final List<String> _receivedDataMessages = [];
 
@@ -269,7 +270,6 @@ class _RoomScreenState extends State<RoomScreen> {
   final Map<String, StreamSubscription<Map<String, dynamic>>>
   _remoteDataMessageSubscriptions = {};
 
-  StreamSubscription<Map<String, dynamic>>? _roomEventSubscription;
   late final Widget _remoteVideoView;
 
   String get _myMemberId => widget.localMember.id;
@@ -278,7 +278,8 @@ class _RoomScreenState extends State<RoomScreen> {
   void initState() {
     super.initState();
     _remoteVideoView = _buildRemoteVideoView();
-    _roomEventSubscription = widget.room.addEventListener(_onRoomEvent);
+    widget.room.onStreamPublishedHandler = _onStreamPublished;
+    widget.room.onPublicationListChangedHandler = _onPublicationListChanged;
     _syncPublications();
   }
 
@@ -289,31 +290,15 @@ class _RoomScreenState extends State<RoomScreen> {
       sub.cancel();
     }
     _remoteDataMessageSubscriptions.clear();
-    _roomEventSubscription?.cancel();
+    widget.room.onStreamPublishedHandler = null;
+    widget.room.onPublicationListChangedHandler = null;
     super.dispose();
   }
 
-  Future<void> _onRoomEvent(Map<String, dynamic> event) async {
-    final eventType = (event['event'] ?? event['type'])?.toString();
-    if (eventType == null) return;
-
-    if (eventType == 'roomPublicationListDidChange') {
-      await _syncPublications();
-      return;
-    }
-
-    if (eventType != 'roomDidPublishStream') return;
-
-    final data = event['data'];
-    final payload = data is Map
-        ? Map<String, dynamic>.from(data)
-        : Map<String, dynamic>.from(event);
-
-    // Android: id / publisherId, iOS: publicationId / publisherId
-    final publicationId =
-        (payload['publicationId'] ?? payload['id'])?.toString() ?? '';
-    final publisherId = payload['publisherId']?.toString() ?? '';
-    final publicationType = payload['type']?.toString();
+  Future<void> _onStreamPublished(RoomPublication publication) async {
+    final publicationId = publication.publicationId;
+    final publisherId = publication.publisherId;
+    final publicationType = publication.type;
     if (publicationId.isEmpty) return;
 
     // 自分のPublicationは無視する
@@ -322,8 +307,12 @@ class _RoomScreenState extends State<RoomScreen> {
 
     // 重複subscribeを防ぐ
     if (_subscriptions.containsKey(publicationId)) return;
+    if (_subscribingPublicationIds.contains(publicationId)) return;
 
     await _subscribe(publicationId, publicationType: publicationType);
+  }
+
+  Future<void> _onPublicationListChanged(int _) async {
     await _syncPublications();
   }
 
@@ -342,6 +331,7 @@ class _RoomScreenState extends State<RoomScreen> {
         if (publisherId == _myMemberId) continue;
         if (_myPublicationIds.contains(publicationId)) continue;
         if (_subscriptions.containsKey(publicationId)) continue;
+        if (_subscribingPublicationIds.contains(publicationId)) continue;
         await _subscribe(publicationId, publicationType: publicationType);
       }
     } catch (_) {
@@ -354,6 +344,11 @@ class _RoomScreenState extends State<RoomScreen> {
     String publicationId, {
     String? publicationType,
   }) async {
+    if (_subscribingPublicationIds.contains(publicationId)) {
+      return;
+    }
+    _subscribingPublicationIds.add(publicationId);
+
     try {
       final sub = await widget.localMember.subscribe(
         publicationId: publicationId,
@@ -386,6 +381,8 @@ class _RoomScreenState extends State<RoomScreen> {
       _showToast('Subscribe 失敗: ${e.message ?? e.code}');
     } catch (e) {
       _showToast('Subscribe 失敗: $e');
+    } finally {
+      _subscribingPublicationIds.remove(publicationId);
     }
   }
 
@@ -523,7 +520,7 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text('Room: ${widget.room.name}')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -733,7 +730,7 @@ class _InfoRow extends StatelessWidget {
         children: [
           Text('$label: ', style: const TextStyle(fontWeight: FontWeight.bold)),
           Expanded(child: Text(value, overflow: TextOverflow.ellipsis)),
-          if (trailing != null) trailing!,
+          ...?(trailing != null ? [trailing!] : null),
         ],
       ),
     );

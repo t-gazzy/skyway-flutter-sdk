@@ -46,7 +46,10 @@ class SkywayFlutterPlugin :
 
         override fun dispose() {
             runCatching {
-                renderer.release()
+                val teardown = renderer.javaClass.methods.firstOrNull {
+                    it.name in setOf("release", "dispose") && it.parameterCount == 0
+                }
+                teardown?.invoke(renderer)
             }
         }
     }
@@ -67,6 +70,7 @@ class SkywayFlutterPlugin :
     private lateinit var applicationContext: Context
     private var observedRoom: Room? = null
     private var lastJoinedMember: LocalRoomMember? = null
+    private val joinedMembersById = mutableMapOf<String, LocalRoomMember>()
     private var audioSource: Any? = null
     private var audioStream: Any? = null
     private var audioPublication: RoomPublication? = null
@@ -82,6 +86,7 @@ class SkywayFlutterPlugin :
     private fun clearRuntimeState() {
         observedRoom = null
         lastJoinedMember = null
+        joinedMembersById.clear()
         knownPublicationIds.clear()
         audioSource = null
         audioStream = null
@@ -234,6 +239,13 @@ class SkywayFlutterPlugin :
         return lastJoinedMember?.subscriptions?.firstOrNull { it.id == subscriptionId }
     }
 
+    private fun resolveMember(memberId: String?): LocalRoomMember? {
+        if (!memberId.isNullOrBlank()) {
+            joinedMembersById[memberId]?.let { return it }
+        }
+        return lastJoinedMember
+    }
+
     private fun publishAudio(member: LocalRoomMember, result: Result) {
         runAsync("PUBLISH_AUDIO_FAILED", result) {
             try {
@@ -340,8 +352,8 @@ class SkywayFlutterPlugin :
         }
     }
 
-    private fun publish(stream: String, streamId: String?, result: Result) {
-        val member = lastJoinedMember
+    private fun publish(stream: String, streamId: String?, memberId: String?, result: Result) {
+        val member = resolveMember(memberId)
         if (member == null) {
             result.error("INVALID_STATE", "Not joined to any room", null)
             return
@@ -352,6 +364,15 @@ class SkywayFlutterPlugin :
             "video" -> publishVideo(member, result)
             "data" -> publishData(member, streamId, result)
             else -> result.error("INVALID_ARGUMENT", "Unsupported stream: $stream", null)
+        }
+    }
+
+    private fun normalizedRoomType(raw: String?): String {
+        val value = raw?.trim()?.lowercase() ?: "p2p"
+        return when {
+            value.contains("sfu") -> "sfu"
+            value.contains("p2p") -> "p2p"
+            else -> value
         }
     }
 
@@ -703,7 +724,7 @@ class SkywayFlutterPlugin :
 
             "findOrCreateRoom" -> {
                 val name = call.argument<String>("name")
-                val type = call.argument<String>("type") ?: "p2p"
+                val type = normalizedRoomType(call.argument<String>("type"))
                 if (name.isNullOrBlank()) {
                     result.error("INVALID_ARGUMENT", "name is required", null)
                     return
@@ -721,7 +742,7 @@ class SkywayFlutterPlugin :
 
             "joinRoom" -> {
                 val roomName = call.argument<String>("roomName")
-                val type = call.argument<String>("type") ?: "p2p"
+                val type = normalizedRoomType(call.argument<String>("type"))
                 val memberName = call.argument<String>("memberName")
                 val memberMetadata = call.argument<String>("memberMetadata")
                 if (roomName.isNullOrBlank()) {
@@ -730,18 +751,33 @@ class SkywayFlutterPlugin :
                 }
 
                 runAsync("JOIN_ROOM_FAILED", result) {
-                    val room = when (type) {
-                        "sfu" -> SFURoom.findOrCreate(name = roomName)
-                        else -> P2PRoom.findOrCreate(name = roomName)
-                    } ?: throw Exception("Room is null")
-                    observeRoom(room)
-
                     val memberInit = RoomMember.Init(
                         name = memberName,
                         metadata = memberMetadata,
                     )
-                    val member = room.join(memberInit) ?: throw Exception("Member is null")
+
+                    val room: Room
+                    val member: LocalRoomMember
+                    when (type) {
+                        "sfu" -> {
+                            val sfuRoom = SFURoom.findOrCreate(name = roomName)
+                                ?: throw Exception("Room is null")
+                            room = sfuRoom
+                            member = sfuRoom.join(memberInit)
+                                ?: throw Exception("Member is null")
+                        }
+
+                        else -> {
+                            val p2pRoom = P2PRoom.findOrCreate(name = roomName)
+                                ?: throw Exception("Room is null")
+                            room = p2pRoom
+                            member = p2pRoom.join(memberInit)
+                                ?: throw Exception("Member is null")
+                        }
+                    }
+                    observeRoom(room)
                     lastJoinedMember = member
+                    joinedMembersById[member.id] = member
                     memberSnapshot(member, room)
                 }
             }
@@ -761,11 +797,11 @@ class SkywayFlutterPlugin :
             }
 
             "publishAudio" -> {
-                publish(stream = "audio", streamId = null, result = result)
+                publish(stream = "audio", streamId = null, memberId = null, result = result)
             }
 
             "publishVideo" -> {
-                publish(stream = "video", streamId = null, result = result)
+                publish(stream = "video", streamId = null, memberId = null, result = result)
             }
 
             "publish" -> {
@@ -774,12 +810,19 @@ class SkywayFlutterPlugin :
                     result.error("INVALID_ARGUMENT", "stream is required", null)
                     return
                 }
-                publish(stream = descriptor.type, streamId = descriptor.streamId, result = result)
+                val memberId = call.argument<String>("memberId")
+                publish(
+                    stream = descriptor.type,
+                    streamId = descriptor.streamId,
+                    memberId = memberId,
+                    result = result,
+                )
             }
 
             "subscribePublication" -> {
                 val publicationId = call.argument<String>("publicationId")
-                val member = lastJoinedMember
+                val memberId = call.argument<String>("memberId")
+                val member = resolveMember(memberId)
                 val room = observedRoom
                 if (publicationId.isNullOrBlank()) {
                     result.error("INVALID_ARGUMENT", "publicationId is required", null)
@@ -794,7 +837,11 @@ class SkywayFlutterPlugin :
                     val publication = room.publications.firstOrNull { it.id == publicationId }
                         ?: throw Exception("Publication not found: $publicationId")
 
-                    val subscription = member.subscribe(publication)
+                    val existing = room.subscriptions.firstOrNull {
+                        it.publication.id == publication.id && it.subscriber?.id == member.id
+                    }
+
+                    val subscription = existing ?: member.subscribe(publication)
                         ?: throw Exception("Subscription is null")
 
                     bindRemoteDataHandlerIfPossible(subscription, room)
@@ -806,7 +853,8 @@ class SkywayFlutterPlugin :
 
             "unpublishPublication" -> {
                 val publicationId = call.argument<String>("publicationId")
-                val member = lastJoinedMember
+                val memberId = call.argument<String>("memberId")
+                val member = resolveMember(memberId)
                 if (publicationId.isNullOrBlank()) {
                     result.error("INVALID_ARGUMENT", "publicationId is required", null)
                     return
@@ -824,7 +872,8 @@ class SkywayFlutterPlugin :
 
             "unsubscribePublication" -> {
                 val subscriptionId = call.argument<String>("subscriptionId")
-                val member = lastJoinedMember
+                val memberId = call.argument<String>("memberId")
+                val member = resolveMember(memberId)
                 if (subscriptionId.isNullOrBlank()) {
                     result.error("INVALID_ARGUMENT", "subscriptionId is required", null)
                     return

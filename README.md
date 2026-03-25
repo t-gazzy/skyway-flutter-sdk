@@ -44,3 +44,7 @@ dependencies:
 ## ユーザガイド
 
 https://skyway.ntt.com/ja/docs/
+
+## 内部で使用しているSkyWay SDKバージョン
+- iOS: 3.3.0
+- Android: 3.5.0

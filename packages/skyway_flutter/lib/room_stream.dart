@@ -4,6 +4,17 @@ import 'skyway_flutter_platform_interface.dart';
 
 typedef RemoteDataStreamEventCallback = FutureOr<void> Function(String data);
 
+String normalizeRemoteStreamType(String rawType) {
+  final value = rawType.toLowerCase();
+  if (value.contains('audio')) return 'audio';
+  if (value.contains('video')) return 'video';
+  if (value.contains('data')) return 'data';
+  if (RegExp(r'rawvalue:\s*0').hasMatch(value)) return 'audio';
+  if (RegExp(r'rawvalue:\s*1').hasMatch(value)) return 'data';
+  if (RegExp(r'rawvalue:\s*2').hasMatch(value)) return 'video';
+  return value;
+}
+
 abstract class RemoteStream {
   const RemoteStream({required this.type});
 
@@ -76,7 +87,7 @@ class UnknownRemoteStream extends RemoteStream {
 }
 
 RemoteStream remoteStreamFromType(String type, {String? subscriptionId}) {
-  switch (type.toLowerCase()) {
+  switch (normalizeRemoteStreamType(type)) {
     case 'audio':
       return const RemoteAudioStream();
     case 'video':

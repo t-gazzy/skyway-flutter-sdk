@@ -9,13 +9,22 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 class MockSkywayFlutterPlatform
     with MockPlatformInterfaceMixin
     implements SkywayFlutterPlatform {
+  final StreamController<Map<String, dynamic>> _roomEventsController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _contextEventsController =
       StreamController<Map<String, dynamic>>.broadcast();
+
+  void emitRoomEvent(String event, {Map<String, dynamic>? data}) {
+    _roomEventsController.add({
+      'event': event,
+      ...?(data != null ? {'data': data} : null),
+    });
+  }
 
   void emitContextEvent(String event, {Map<String, dynamic>? data}) {
     _contextEventsController.add({
       'event': event,
-      if (data != null) 'data': data,
+      ...?(data != null ? {'data': data} : null),
     });
   }
 
@@ -69,8 +78,7 @@ class MockSkywayFlutterPlatform
   });
 
   @override
-  Stream<Map<String, dynamic>> roomEvents() =>
-      const Stream<Map<String, dynamic>>.empty();
+  Stream<Map<String, dynamic>> roomEvents() => _roomEventsController.stream;
 
   @override
   Stream<Map<String, dynamic>> contextEvents() =>
@@ -95,7 +103,10 @@ class MockSkywayFlutterPlatform
   });
 
   @override
-  Future<Map<String, dynamic>> publish({required LocalStream stream}) {
+  Future<Map<String, dynamic>> publish({
+    required LocalStream stream,
+    String? memberId,
+  }) {
     switch (stream.type) {
       case 'audio':
         return publishAudio();
@@ -113,6 +124,7 @@ class MockSkywayFlutterPlatform
   @override
   Future<Map<String, dynamic>> subscribePublication({
     required String publicationId,
+    String? memberId,
   }) => Future.value({
     'id': 'mock-subscription-id',
     'state': 'subscribed',
@@ -122,12 +134,16 @@ class MockSkywayFlutterPlatform
   });
 
   @override
-  Future<bool> unpublishPublication({required String publicationId}) =>
-      Future.value(publicationId.isNotEmpty);
+  Future<bool> unpublishPublication({
+    required String publicationId,
+    String? memberId,
+  }) => Future.value(publicationId.isNotEmpty);
 
   @override
-  Future<bool> unsubscribePublication({required String subscriptionId}) =>
-      Future.value(subscriptionId.isNotEmpty);
+  Future<bool> unsubscribePublication({
+    required String subscriptionId,
+    String? memberId,
+  }) => Future.value(subscriptionId.isNotEmpty);
 
   @override
   Future<bool> attachRemoteVideoStream({
@@ -269,6 +285,38 @@ void main() {
     expect(member.state, 'joined');
     expect(member.roomName, 'join-room');
     expect(member.roomType, 'p2p');
+    expect(member, isA<LocalP2PRoomMember>());
+  });
+
+  test('SFU join returns LocalSFURoomMember', () async {
+    MockSkywayFlutterPlatform fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final room = await SFURoom.findOrCreate(name: 'sfu-join-room');
+    final member = await room.join();
+
+    expect(member.roomType, 'sfu');
+    expect(member, isA<LocalSFURoomMember>());
+  });
+
+  test('Room.type recognizes iOS enum rawValue string as SFU', () {
+    final room = Room.fromMap({
+      'id': 'r1',
+      'name': 'n1',
+      'type': 'SKWRoomType(rawValue: 1)',
+    });
+    expect(room.type, 'sfu');
+    expect(room.isSfu, true);
+  });
+
+  test('LocalRoomMember.fromMap recognizes iOS enum rawValue roomType', () {
+    final member = LocalRoomMember.fromMap(
+      roomName: 'n1',
+      roomType: 'SKWRoomType(rawValue: 1)',
+      raw: {'id': 'm1', 'roomId': 'r1'},
+    );
+    expect(member, isA<LocalSFURoomMember>());
+    expect(member.isSfu, true);
   });
 
   test('room event callback registration', () async {
@@ -279,6 +327,43 @@ void main() {
     final sub = room.addEventListener((_) {});
     expect(sub, isA<StreamSubscription<Map<String, dynamic>>>());
     await sub.cancel();
+  });
+
+  test('room publication handlers are called from room events', () async {
+    final fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final room = await P2PRoom.findOrCreate(name: 'event-room');
+    RoomPublication? published;
+    int? publicationCount;
+
+    room.onStreamPublishedHandler = (publication) {
+      published = publication;
+    };
+    room.onPublicationListChangedHandler = (count) {
+      publicationCount = count;
+    };
+
+    fakePlatform.emitRoomEvent(
+      'roomDidPublishStream',
+      data: {
+        'roomName': 'event-room',
+        'publicationId': 'pub-1',
+        'publisherId': 'remote-1',
+        'type': 'video',
+      },
+    );
+    fakePlatform.emitRoomEvent(
+      'roomPublicationListDidChange',
+      data: {'roomName': 'event-room', 'publicationCount': 3},
+    );
+
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(published, isNotNull);
+    expect(published!.id, 'pub-1');
+    expect(published!.type, 'video');
+    expect(publicationCount, 3);
   });
 
   test('publish and subscribe on LocalRoomMember instance', () async {

@@ -17,7 +17,7 @@ class RoomSubscription {
 
   String get state => _raw['state']?.toString() ?? '';
 
-  String get type => _raw['type']?.toString() ?? '';
+  String get type => normalizeRemoteStreamType(_raw['type']?.toString() ?? '');
 
   RemoteStream get stream => remoteStreamFromType(type, subscriptionId: id);
 

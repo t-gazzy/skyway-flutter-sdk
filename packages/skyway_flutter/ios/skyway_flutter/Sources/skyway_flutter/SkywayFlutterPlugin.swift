@@ -155,6 +155,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   private var roomDelegates: [String: RoomEventDelegate] = [:]
   private var knownPublicationIdsByRoom: [String: Set<String>] = [:]
   private var lastJoinedMember: LocalRoomMember?
+  private var joinedMembersById: [String: LocalRoomMember] = [:]
   private var lastJoinedRoom: Room?
   private var audioSource: AudioSource?
   private var audioStream: LocalAudioStream?
@@ -184,6 +185,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
 
     videoSource?.stopCapturing()
     lastJoinedMember = nil
+    joinedMembersById.removeAll()
     lastJoinedRoom = nil
     lastRemoteVideoStream = nil
     localDataStreamsById.removeAll()
@@ -318,7 +320,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   private func publish(stream: String, streamId: String?, result: @escaping FlutterResult) {
-    guard let member = lastJoinedMember else {
+    guard let member = resolveMember(memberId: nil) else {
       result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
       return
     }
@@ -357,6 +359,20 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
 
   private func nonEmptyString(_ args: [String: Any], _ key: String) -> String? {
     guard let value = args[key] as? String, !value.isEmpty else { return nil }
+    return value
+  }
+
+  private func resolveMember(memberId: String?) -> LocalRoomMember? {
+    if let memberId, !memberId.isEmpty, let member = joinedMembersById[memberId] {
+      return member
+    }
+    return lastJoinedMember
+  }
+
+  private func normalizedRoomType(_ raw: String?) -> String {
+    let value = (raw ?? "p2p").lowercased()
+    if value.contains("sfu") { return "sfu" }
+    if value.contains("p2p") { return "p2p" }
     return value
   }
 
@@ -561,7 +577,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         return
       }
 
-      let roomType = (args["type"] as? String) ?? "p2p"
+      let roomType = normalizedRoomType(args["type"] as? String)
 
       Task {
         do {
@@ -593,7 +609,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         return
       }
 
-      let roomType = (args["type"] as? String) ?? "p2p"
+      let roomType = normalizedRoomType(args["type"] as? String)
       let memberName = args["memberName"] as? String
       let memberMetadata = args["memberMetadata"] as? String
 
@@ -601,16 +617,6 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         do {
           let roomOptions = Room.InitOptions()
           roomOptions.name = roomName
-
-          let room: Room
-          switch roomType {
-          case "sfu":
-            room = try await SFURoom.findOrCreate(with: roomOptions)
-          default:
-            room = try await P2PRoom.findOrCreate(with: roomOptions)
-          }
-
-          observeRoom(room)
 
           let memberOptions = Room.MemberInitOptions()
           if let memberName, !memberName.isEmpty {
@@ -620,8 +626,22 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
             memberOptions.metadata = memberMetadata
           }
 
-          let member = try await room.join(with: memberOptions)
+          let room: Room
+          let member: LocalRoomMember
+          switch roomType {
+          case "sfu":
+            let sfuRoom = try await SFURoom.findOrCreate(with: roomOptions)
+            room = sfuRoom
+            member = try await sfuRoom.join(with: memberOptions)
+          default:
+            let p2pRoom = try await P2PRoom.findOrCreate(with: roomOptions)
+            room = p2pRoom
+            member = try await p2pRoom.join(with: memberOptions)
+          }
+
+          observeRoom(room)
           self.lastJoinedMember = member
+          self.joinedMembersById[member.id] = member
           self.lastJoinedRoom = room
           result(memberSnapshot(member, room: room))
         } catch {
@@ -662,7 +682,21 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "INVALID_ARGUMENT", message: "stream is required", details: nil))
         return
       }
-      publish(stream: stream.type, streamId: stream.streamId, result: result)
+      let memberId = args["memberId"] as? String
+      guard let member = resolveMember(memberId: memberId) else {
+        result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
+        return
+      }
+      switch stream.type {
+      case "audio":
+        publishAudio(with: member, result: result)
+      case "video":
+        publishVideo(with: member, result: result)
+      case "data":
+        publishData(with: member, streamId: stream.streamId, result: result)
+      default:
+        result(FlutterError(code: "INVALID_ARGUMENT", message: "Unsupported stream: \(stream.type)", details: nil))
+      }
 
     case "subscribePublication":
       guard
@@ -673,7 +707,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         return
       }
 
-      guard let member = lastJoinedMember, let room = lastJoinedRoom else {
+      let memberId = args["memberId"] as? String
+      guard let member = resolveMember(memberId: memberId), let room = lastJoinedRoom else {
         result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
         return
       }
@@ -685,7 +720,27 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
             return
           }
 
-          let subscription = try await member.subscribe(publicationId: publication.id, options: nil)
+          let existing = room.subscriptions.first {
+            $0.publication?.id == publication.id && $0.subscriber?.id == member.id
+          }
+
+          let subscription: RoomSubscription
+          if let existing {
+            subscription = existing
+          } else {
+            do {
+              subscription = try await member.subscribe(publicationId: publication.id, options: nil)
+            } catch {
+              if let fallback = room.subscriptions.first(where: {
+                $0.publication?.id == publication.id && $0.subscriber?.id == member.id
+              }) {
+                subscription = fallback
+              } else {
+                throw error
+              }
+            }
+          }
+
           bindRemoteDataDelegateIfPossible(subscription, room: room)
           if let remoteVideoStream = subscription.stream as? RemoteVideoStream {
             attachRemoteVideoIfAvailable(remoteVideoStream)
@@ -705,7 +760,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         return
       }
 
-      guard let member = lastJoinedMember else {
+      let memberId = args["memberId"] as? String
+      guard let member = resolveMember(memberId: memberId) else {
         result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
         return
       }
@@ -728,7 +784,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
         return
       }
 
-      guard let member = lastJoinedMember else {
+      let memberId = args["memberId"] as? String
+      guard let member = resolveMember(memberId: memberId) else {
         result(FlutterError(code: "INVALID_STATE", message: "Not joined to any room", details: nil))
         return
       }
