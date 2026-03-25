@@ -3,27 +3,7 @@ import SkyWayRoom
 import AVFoundation
 import UIKit
 
-public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
-  private final class RemoteDataEventDelegate: NSObject, RemoteDataStreamDelegate {
-    private let onString: (String) -> Void
-
-    init(onString: @escaping (String) -> Void) {
-      self.onString = onString
-      super.init()
-    }
-
-    func dataStream(_ dataStream: RemoteDataStream, didReceive string: String) {
-      onString(string)
-    }
-
-    func dataStream(_ dataStream: RemoteDataStream, didReceive data: Data) {
-      if let text = String(data: data, encoding: .utf8) {
-        onString(text)
-      } else {
-        onString(data.base64EncodedString())
-      }
-    }
-  }
+public class SkywayFlutterPlugin: NSObject, FlutterPlugin, RemoteDataStreamDelegate {
 
   private final class ContextEventDelegate: NSObject, ContextDelegate {
     private let emit: (_ event: String, _ data: [String: Any]) -> Void
@@ -85,6 +65,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
 
     init(emit: @escaping (_ event: String, _ room: Room, _ data: [String: Any]) -> Void) {
       self.emit = emit
+      super.init()
     }
 
     func roomDidClose(_ room: Room) {
@@ -166,7 +147,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   private var localDataStreamsById: [String: LocalDataStream] = [:]
   private weak var remoteVideoView: VideoView?
   private var lastRemoteVideoStream: RemoteVideoStream?
-  private var remoteDataDelegatesBySubscriptionId: [String: RemoteDataEventDelegate] = [:]
+  private var remoteDataStreamsBySubscriptionId: [String: RemoteDataStream] = [:]
+  private var roomIdByRemoteDataSubscriptionId: [String: String] = [:]
   private var contextHandlersRegistered = false
   private var contextEventDelegate: ContextEventDelegate?
 
@@ -189,7 +171,8 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
     lastJoinedRoom = nil
     lastRemoteVideoStream = nil
     localDataStreamsById.removeAll()
-    remoteDataDelegatesBySubscriptionId.removeAll()
+    remoteDataStreamsBySubscriptionId.removeAll()
+    roomIdByRemoteDataSubscriptionId.removeAll()
     audioSource = nil
     audioStream = nil
     audioPublication = nil
@@ -229,18 +212,58 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   private func bindRemoteDataDelegateIfPossible(_ subscription: RoomSubscription, room: Room) {
-    guard remoteDataDelegatesBySubscriptionId[subscription.id] == nil else { return }
+    if remoteDataStreamsBySubscriptionId[subscription.id] != nil { return }
     guard let remoteDataStream = subscription.stream as? RemoteDataStream else { return }
 
-    let delegate = RemoteDataEventDelegate { [weak self] message in
-      self?.emitRoomEvent("roomDataStreamDidReceive", room: room, data: [
-        "subscriptionId": subscription.id,
-        "data": message,
-      ])
+    remoteDataStreamsBySubscriptionId[subscription.id] = remoteDataStream
+    roomIdByRemoteDataSubscriptionId[subscription.id] = room.id
+    remoteDataStream.delegate = self
+  }
+
+  private func unbindRemoteDataDelegate(subscriptionId: String) {
+    if let remoteDataStream = remoteDataStreamsBySubscriptionId[subscriptionId] {
+      remoteDataStream.delegate = nil
+    }
+    remoteDataStreamsBySubscriptionId[subscriptionId] = nil
+    roomIdByRemoteDataSubscriptionId[subscriptionId] = nil
+  }
+
+  private func emitRemoteDataEvent(dataStream: RemoteDataStream, message: String) {
+    guard
+      let match = remoteDataStreamsBySubscriptionId.first(where: { $0.value === dataStream })
+    else {
+      return
     }
 
-    remoteDataStream.delegate = delegate
-    remoteDataDelegatesBySubscriptionId[subscription.id] = delegate
+    let subscriptionId = match.key
+    let room: Room?
+    if
+      let roomId = roomIdByRemoteDataSubscriptionId[subscriptionId],
+      let lastJoinedRoom,
+      lastJoinedRoom.id == roomId
+    {
+      room = lastJoinedRoom
+    } else {
+      room = lastJoinedRoom
+    }
+
+    guard let room else { return }
+    emitRoomEvent("roomDataStreamDidReceive", room: room, data: [
+      "subscriptionId": subscriptionId,
+      "data": message,
+    ])
+  }
+
+  public func dataStream(_ dataStream: RemoteDataStream, didReceive string: String) {
+    emitRemoteDataEvent(dataStream: dataStream, message: string)
+  }
+
+  public func dataStream(_ dataStream: RemoteDataStream, didReceive data: Data) {
+    if let text = String(data: data, encoding: .utf8) {
+      emitRemoteDataEvent(dataStream: dataStream, message: text)
+    } else {
+      emitRemoteDataEvent(dataStream: dataStream, message: data.base64EncodedString())
+    }
   }
 
   private func publishAudio(with member: LocalRoomMember, result: @escaping FlutterResult) {
@@ -451,14 +474,39 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
   }
 
   private func subscriptionSnapshot(_ subscription: RoomSubscription) -> [String: Any] {
-    let publicationType = subscription.publication.map { "\($0.type)" }
+    let publicationType = resolveSubscriptionType(subscription)
     return [
       "id": subscription.id,
       "state": "\(subscription.state)",
       "publicationId": nullable(subscription.publication?.id),
       "subscriberId": nullable(subscription.subscriber?.id),
-      "type": nullable(publicationType),
+      "type": publicationType,
     ]
+  }
+
+  private func normalizeStreamType(_ raw: String?) -> String? {
+    guard let raw else { return nil }
+    let value = raw.lowercased()
+    if value.contains("audio") { return "audio" }
+    if value.contains("video") { return "video" }
+    if value.contains("data") { return "data" }
+    if value.contains("rawvalue: 0") { return "audio" }
+    if value.contains("rawvalue: 1") { return "data" }
+    if value.contains("rawvalue: 2") { return "video" }
+    return nil
+  }
+
+  private func resolveSubscriptionType(_ subscription: RoomSubscription) -> String {
+    if subscription.stream is RemoteDataStream { return "data" }
+    if subscription.stream is RemoteVideoStream { return "video" }
+    if subscription.stream is RemoteAudioStream { return "audio" }
+
+    let fallback = normalizeStreamType(subscription.publication.map { "\($0.type)" })
+    return fallback ?? "unknown"
+  }
+
+  private func resolvePublicationType(_ publication: RoomPublication) -> String {
+    normalizeStreamType("\(publication.type)") ?? "unknown"
   }
 
   private func emitRoomEvent(_ event: String, room: Room, data: [String: Any] = [:]) {
@@ -793,6 +841,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
       Task {
         do {
           try await member.unsubscribe(subscriptionId: subscriptionId)
+          unbindRemoteDataDelegate(subscriptionId: subscriptionId)
           result(true)
         } catch {
           result(FlutterError(code: "UNSUBSCRIBE_PUBLICATION_FAILED", message: error.localizedDescription, details: nil))
@@ -846,7 +895,7 @@ public class SkywayFlutterPlugin: NSObject, FlutterPlugin {
           "publicationId": publication.id,
           "publisherId": nullable(publication.publisher?.id),
           "state": "\(publication.state)",
-          "type": "\(publication.type)",
+          "type": resolvePublicationType(publication),
         ]
       }
       result(publications)

@@ -42,8 +42,10 @@ dependencies:
         - Text
 
 ## ユーザガイド
-
 https://skyway.ntt.com/ja/docs/
+
+## API リファレンス
+https://android-sdk.api-reference.skyway.ntt.com/room/
 
 ## 内部で使用しているSkyWay SDKバージョン
 - iOS: 3.3.0
