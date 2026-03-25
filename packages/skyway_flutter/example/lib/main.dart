@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -267,8 +265,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   // publicationId -> subscriptionInfo
   final Map<String, Map<String, dynamic>> _subscriptions = {};
-  final Map<String, StreamSubscription<Map<String, dynamic>>>
-  _remoteDataMessageSubscriptions = {};
+  final Map<String, RemoteDataStream> _remoteDataStreams = {};
 
   late final Widget _remoteVideoView;
 
@@ -286,10 +283,10 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _dataMessageController.dispose();
-    for (final sub in _remoteDataMessageSubscriptions.values) {
-      sub.cancel();
+    for (final stream in _remoteDataStreams.values) {
+      stream.onDataHandler = null;
     }
-    _remoteDataMessageSubscriptions.clear();
+    _remoteDataStreams.clear();
     widget.room.onStreamPublishedHandler = null;
     widget.room.onPublicationListChangedHandler = null;
     super.dispose();
@@ -367,15 +364,14 @@ class _RoomScreenState extends State<RoomScreen> {
         await stream.attach(_remoteVideoView);
       }
       if (stream is RemoteDataStream) {
-        await _remoteDataMessageSubscriptions[sub.id]?.cancel();
-        _remoteDataMessageSubscriptions[sub.id] = stream.addEventListener((
-          data,
-        ) {
+        _remoteDataStreams[sub.id]?.onDataHandler = null;
+        _remoteDataStreams[sub.id] = stream;
+        stream.onDataHandler = (data) {
           if (!mounted) return;
           setState(() {
             _receivedDataMessages.add(data);
           });
-        });
+        };
       }
     } on PlatformException catch (e) {
       _showToast('Subscribe 失敗: ${e.message ?? e.code}');

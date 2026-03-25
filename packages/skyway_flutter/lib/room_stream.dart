@@ -47,9 +47,35 @@ class RemoteVideoStream extends RemoteStream {
 }
 
 class RemoteDataStream extends RemoteStream {
-  const RemoteDataStream({this.subscriptionId = ''}) : super(type: 'data');
+  RemoteDataStream({this.subscriptionId = ''}) : super(type: 'data');
 
   final String subscriptionId;
+  StreamSubscription<Map<String, dynamic>>? _handlerSubscription;
+  RemoteDataStreamEventCallback? _onDataHandler;
+
+  RemoteDataStreamEventCallback? get onDataHandler => _onDataHandler;
+  set onDataHandler(RemoteDataStreamEventCallback? handler) {
+    _onDataHandler = handler;
+    _syncHandlerSubscription();
+  }
+
+  void _syncHandlerSubscription() {
+    if (_onDataHandler != null) {
+      _handlerSubscription ??= addEventListener((data) {
+        final result = _onDataHandler?.call(data);
+        if (result is Future<void>) {
+          unawaited(result);
+        }
+      });
+      return;
+    }
+
+    final sub = _handlerSubscription;
+    if (sub != null) {
+      _handlerSubscription = null;
+      unawaited(sub.cancel());
+    }
+  }
 
   StreamSubscription<Map<String, dynamic>> addEventListener(
     RemoteDataStreamEventCallback onData,

@@ -409,4 +409,29 @@ void main() {
     expect(publications.first.id, 'mock-publication-id');
     expect(publications.first.type, 'audio');
   });
+
+  test('RemoteDataStream onDataHandler receives matching events', () async {
+    final fakePlatform = MockSkywayFlutterPlatform();
+    SkywayFlutterPlatform.instance = fakePlatform;
+
+    final stream =
+        remoteStreamFromType('data', subscriptionId: 'sub-1')
+            as RemoteDataStream;
+
+    String? received;
+    stream.onDataHandler = (data) {
+      received = data;
+    };
+
+    fakePlatform.emitRoomEvent(
+      'roomDataStreamDidReceive',
+      data: {'subscriptionId': 'sub-1', 'data': 'hello'},
+    );
+
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(received, 'hello');
+
+    stream.onDataHandler = null;
+  });
 }
